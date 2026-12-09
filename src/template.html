@@ -259,7 +259,7 @@
 
 <!-- ===== おとなのひと ===== -->
 <div id="scr-grown" class="screen" style="display:none">
-  <div class="head"><h1>おとなのひと</h1><button id="grown-back" class="sub small right">もどる</button></div>
+  <div class="head"><h1>おとなのひと</h1><button id="grown-back" class="sub small right">もどる</button><span class="right note" style="margin-right:12px; margin-top:12px">ずかんを ほかのアプリと つなぐ <select id="grown-zl"><option value="auto">じどう（iPad）</option><option value="on">この端末も</option></select></span></div>
   <div class="grown"><div class="grown-l">
     <label>なまえ（ひらがな・8もじまで）<input id="grown-name" type="text" maxlength="8"></label>
     <label>1まわりの もんだいの かず
@@ -326,6 +326,9 @@
     }, false);
   } catch (e2) { /* なくても すすむ */ }
 })(window);
+</script>
+<script>
+<!--ZLINK_JS-->
 </script>
 <script>
 <!--APP_JS-->

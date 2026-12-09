@@ -10,8 +10,11 @@ rm -f "$FAILFILE"
 {
 print "== 1/6 組み立て =="
 /usr/bin/python3 "$ROOT/tools/build_app.py" || touch "$FAILFILE"
-print "== 2/6 古い書き方だけか（src/app.js・src/ui.js・index.html） =="
-/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+print "== 2/6 古い書き方だけか（src/zlink.js・src/app.js・src/ui.js・index.html）・zlink.js が 正本と 同じか =="
+/usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/zlink.js" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
+# ずかんの つながり（zlink.js）は 6本 共通＝正本（~/dev/zukan-hub/client/zlink.js）と 同じか
+ZLM=$(md5 -q "$ROOT/src/zlink.js" 2>/dev/null); ZLO=$(md5 -q /Users/shigemurasatoshi/dev/zukan-hub/client/zlink.js 2>/dev/null)
+if [[ -n "$ZLM" && "$ZLM" == "$ZLO" ]]; then print "✓ zlink.js は 正本と 同じ（$ZLM）"; else print "✕ zlink.js が 正本と ちがう（$ZLM・$ZLO）"; touch "$FAILFILE"; fi
 print "== 3/6 字の在庫（絵文字なし） =="
 /usr/bin/python3 "$ROOT/tools/check_chars.py" "$ROOT/index.html" "$ROOT/README.md" || touch "$FAILFILE"
 print "== 3b/7 子どもの画面の漢字（おとなのひと の画面は除く） =="
@@ -24,7 +27,7 @@ print "== 4/7 ホーム画面の絵 =="
 print "== 5/6 自己点検（ブラウザで実行・画面の部品 K26/K30 は無音の複製の中で） =="
 /usr/bin/python3 "$ROOT/tools/mkpage.py" || touch "$FAILFILE"
 TMP="$ROOT/logs/selftest_dom.html"
-"$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
+zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
   --dump-dom "file://$ROOT/tools/test.html" > "$TMP" 2>/dev/null
 RESULT=$(/usr/bin/python3 "$ROOT/tools/read_selftest.py" "$TMP")
 print -r -- "$RESULT"
@@ -33,27 +36,27 @@ print "== 6/6 iPad よこおきで 1がめんに おさまるか（1024×640・�
 /usr/bin/python3 "$ROOT/tools/mkpage.py" --selftest || touch "$FAILFILE"
 /usr/bin/python3 "$ROOT/tools/mkpage.py" || touch "$FAILFILE"
 rm -rf "$ROOT/logs/img"; cp -R "$ROOT/img" "$ROOT/logs/img" || touch "$FAILFILE"   # 無音の複製から 絵が 見えるように（logs は git に載せない）
-FIT=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
+FIT=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 \
   --dump-dom "file://$ROOT/tools/fit_check.html#size=1024x640" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$FIT"
 # 合格は「FIT=PASS」だけの行（検査ページの中の文字には一致させない）
 print -r -- "$FIT" | grep -qx 'FIT=PASS' || touch "$FAILFILE"
 print "== 7/7 てんせん＝点の タップが 線になり できた！が 正解になるか（無音の複製で） =="
-TAP=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 \
+TAP=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 \
   --dump-dom "file://$ROOT/tools/tap_check.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$TAP"
 print -r -- "$TAP" | grep -qx 'TAP=PASS' || touch "$FAILFILE"
 print "== 8/8 きめこまかい画面（dpr=2・iPad と同じ）で キャンバスが育たず タップが線になるか（無音の複製で） =="
-DPR=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 --force-device-scale-factor=2 \
+DPR=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 --force-device-scale-factor=2 \
   --dump-dom "file://$ROOT/tools/dpr_probe.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$DPR"
 print -r -- "$DPR" | grep -qx 'DPR=PASS' || touch "$FAILFILE"
-TAP2=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 --force-device-scale-factor=2 \
+TAP2=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 --force-device-scale-factor=2 \
   --dump-dom "file://$ROOT/tools/tap_check.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$TAP2" | sed 's/^TAP/TAP(dpr2)/'
 print -r -- "$TAP2" | grep -qx 'TAP=PASS' || touch "$FAILFILE"
 print "== 9/9 制限時間＝ぼうが 出て、じかんぎれで ヒント→こたえ、正解で 止まる（無音の複製で） =="
-TMR=$("$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=5000 --window-size=1040,700 \
+TMR=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 240 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=5000 --window-size=1040,700 \
   --dump-dom "file://$ROOT/tools/timer_check.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$TMR"
 print -r -- "$TMR" | grep -qx 'TIMER=PASS' || touch "$FAILFILE"

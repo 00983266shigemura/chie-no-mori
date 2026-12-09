@@ -29,6 +29,8 @@ def md5(p):
 def main():
     app = read(os.path.join(ROOT, 'src', 'app.js'))
     ui = read(os.path.join(ROOT, 'src', 'ui.js'))
+    # ずかんの つながり（v10・6本 共通の 部品）＝正本 ~/dev/zukan-hub/client/zlink.js を そのまま 写した もの（md5 の 照合は check_all）
+    zl = read(os.path.join(ROOT, 'src', 'zlink.js'))
     tpl = read(os.path.join(ROOT, 'src', 'template.html'))
     m = re.search(r'^\s*CM\.APP_VERSION = (\d+);', app, re.M)
     if not m:
@@ -40,11 +42,13 @@ def main():
     raw = read(vp).strip()
     if not re.match(r'^\d+$', raw) or int(raw) != ver:
         sys.exit('✕ version.txt（%s）と APP_VERSION（%d）が一致しません' % (raw, ver))
-    if '</script' in app or '</script' in ui:
+    if '</script' in app or '</script' in ui or '</script' in zl:
         sys.exit('✕ JS の中に </script が含まれています（埋め込むと壊れる）')
-    if tpl.count('<!--APP_JS-->') != 1 or tpl.count('<!--UI_JS-->') != 1:
+    if tpl.count('<!--APP_JS-->') != 1 or tpl.count('<!--UI_JS-->') != 1 or tpl.count('<!--ZLINK_JS-->') != 1:
         sys.exit('✕ template.html の埋め込み印が1つずつではありません')
-    html = tpl.replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
+    if tpl.find('<!--ZLINK_JS-->') > tpl.find('<!--APP_JS-->'):
+        sys.exit('✕ zlink.js は app.js より前に置く（app.js が 読みこみ時に ZL を 使う）')
+    html = tpl.replace('<!--ZLINK_JS-->', zl.rstrip('\n')).replace('<!--APP_JS-->', app.rstrip('\n')).replace('<!--UI_JS-->', ui.rstrip('\n'))
     out = os.path.join(ROOT, 'index.html')
     with io.open(out, 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(html)
@@ -62,7 +66,24 @@ def main():
     n_z = len(re.findall(r"\['[a-z_]+', '[^']+'\]", app.split('var ZUKAN_IMGS')[1].split('];')[0])) if 'var ZUKAN_IMGS' in app else 0
     if len(zimgs) != n_z:
         sys.exit('✕ img/zukan/ の絵（%d枚）と app.js の ZUKAN_IMGS（%d）が合いません' % (len(zimgs), n_z))
-    imgs = imgs + zimgs
+    # ずかんの「そのほか」（v10）＝zlink.js の Z.OTHER のうち、app.js の 自前の canvas の 絵（PICS の 前の 8つ）に ないものだけ 絵を 写す（img/zo/<id>.png）。
+    # app.js の OTHER_IMGS・img/zo/ の 絵・Z.OTHER の 3つが 合わなければ 止める
+    zo = re.search(r"Z\.OTHER = \[([^\]]*)\]", zl)
+    zoids = re.findall(r"'([a-z_]+)'", zo.group(1)) if zo else []
+    canvas_ids = re.findall(r"\{ id: '([a-z_]+)', name: '[^']+', draw: function", app.split('var PICS = [')[1].split('var ZUKAN_IMGS')[0]) if 'var PICS = [' in app else []
+    oi = re.search(r"var OTHER_IMGS = \[([^\]]*)\]", app)
+    oids = re.findall(r"'([a-z_]+)'", oi.group(1)) if oi else []
+    zodir = os.path.join(imgdir, 'zo')
+    zoimgs = sorted('zo/' + f for f in os.listdir(zodir) if f.endswith('.png')) if os.path.isdir(zodir) else []
+    if len(zoids) != 10 or len(canvas_ids) != 8:
+        sys.exit('✕ zlink.js の Z.OTHER（%d）か app.js の 自前の 絵（%d）が 読めません' % (len(zoids), len(canvas_ids)))
+    bad = [c for c in canvas_ids if c not in zoids]
+    if bad:
+        sys.exit('✕ 自前の 絵の 記号が Z.OTHER に ありません（記号を 作らず 止める）: %s' % bad)
+    need = sorted(z for z in zoids if z not in canvas_ids)
+    if sorted(oids) != need or zoimgs != sorted('zo/' + z + '.png' for z in need):
+        sys.exit('✕ そのほかの 絵が 合いません＝要る %s・OTHER_IMGS %s・img/zo/ %s' % (need, oids, zoimgs))
+    imgs = imgs + zimgs + zoimgs
     manifest = (
         'CACHE MANIFEST\n'
         '# ちえの もり はんすう %d\n'

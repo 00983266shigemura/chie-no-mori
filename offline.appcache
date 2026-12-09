@@ -1,8 +1,8 @@
 CACHE MANIFEST
-# ちえの もり はんすう 9
-# index.html md5 55c88520eaf80513d9db5c85651212cd
+# ちえの もり はんすう 10
+# index.html md5 1a1cecdeeb6ae4ca8fa3f2f7fe699d02
 # icon.png md5 d9120e5974506a2bd0fd3599681f4a84
-# img 110 files md5 be5e5fcaf1670740e91c9285934ec8c0
+# img 112 files md5 4cd538b7d77c20545e13041a73d4d856
 
 CACHE:
 ./
@@ -118,6 +118,8 @@ img/zukan/tarandusu_ootsuya.png
 img/zukan/tenaga_kogane.png
 img/zukan/yamato_tamamushi.png
 img/zukan/yooroppa_miyama.png
+img/zo/erefasu_zoukabuto.png
+img/zo/zou.png
 
 NETWORK:
 *
