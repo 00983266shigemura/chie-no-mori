@@ -18,7 +18,7 @@
 
   var CM = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  CM.APP_VERSION = 11;
+  CM.APP_VERSION = 12;
   CM.SCHEMA = 1;
   CM.STORE_KEY = 'chie_no_mori_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での この アプリの 名前。控え＝S.zl・つなぐ 設定＝S.zlOn（記録 chie_no_mori_v1 の 中） */
