@@ -60,6 +60,12 @@ TMR=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.z
   --dump-dom "file://$ROOT/tools/timer_check.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
 print -r -- "$TMR"
 print -r -- "$TMR" | grep -qx 'TIMER=PASS' || touch "$FAILFILE"
+print "== ずかんの おおきな え＋かいせつ（しげ指示 12/9）＝54ひき 全部を おして なまえと 3ぎょう・1024×640 に おさまる・まだの わくは ひらかない（無音の複製で） =="
+/usr/bin/python3 "$ROOT/tools/mkpage.py" > /dev/null || touch "$FAILFILE"
+ZB=$(zsh /Users/shigemurasatoshi/dev/AI_Operating_Vault/50_tools/headless_run.zsh 120 "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1040,700 \
+  --dump-dom "file://$ROOT/tools/zbig_check.html#size=1024x640" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed -e 's/<pre id="out">//' -e 's/<\/pre>//')
+print -r -- "$ZB"
+print -r -- "$ZB" | grep -qx 'ZBIG=PASS' || touch "$FAILFILE"
 if [[ -e "$FAILFILE" ]]; then print "== けっか: FAIL =="; else print "== けっか: PASS =="; fi
 } 2>&1 | tee "$LOG"
 if [[ -e "$FAILFILE" ]]; then rm -f "$FAILFILE"; exit 1; fi
