@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!-- ちえの もり ── ずかん の 見た目の 撮影用（CCが目で確かめる・無音の複製で）
-     #zukan2 ＝ 2ページ目（甲虫の絵が 読めているか）  #born ＝ 9ひき目が うまれた けっかの 画面 -->
+     v13＝ずかん 108ひき・なかまの きりかえ。なかまは #…cat=〈kabuto|kuwagata|kouchuu|tokage|hoka〉で えらぶ（無ければ クワガタ＝いちばん 多い 35ひき）
+     #zukan2 ＝ ふだんの ずかん（前の 54ひきが そろった 姿＝色と まだの わくが まざる）  #all ＝ おとなのひと の「ぜんぶ みる」
+     #born ＝ 9ひき目が うまれた けっかの 画面  #bornadd ＝ 前の 54ひきの つぎ（足した 1ぴき目）が うまれた けっかの 画面 -->
 <html lang="ja"><head><meta charset="utf-8"><title>zukan probe</title></head>
 <body style="margin:0">
 <iframe id="f" src="../logs/silent_index.html" style="width:1024px;height:640px;border:0;display:block"></iframe>
@@ -9,14 +11,17 @@ document.getElementById('f').onload = function () {
   var w = this.contentWindow, d = w.document, S = w.CM.ui.state(), i, r, q, ch, mode = (location.hash.match(/#(\w+)/) || [])[1] || 'zukan2';
   function el(id) { return d.getElementById(id); }
   w.CM.seed(9);
+  var cat = (location.hash.match(/cat=(\w+)/) || [])[1] || 'kuwagata';
+  function old54() { for (i = 0; i < w.CM.PICS.length; i++) { S.zukan.push(w.CM.PICS[i].id); } S.zl = { gen: 0, ids: ['erefasu_zoukabuto', 'zou'] }; S.cIndex = w.CM.PICS.length; S.lap = 1; }
   if (mode === 'zukan2') {
-    for (i = 8; i < 14; i++) { S.zukan.push(w.CM.PICS[i].id); }
-    el('zukan-btn').click(); el('zukan-next').click();
+    old54();
+    el('zukan-btn').click(); el('ztab-' + cat).click();
   } else if (mode === 'all') {
-    /* おとなのひと の「ぜんぶ みる」＝記録を 変えずに 3ページ目を 見る */
-    el('grown-zukan-all').click(); el('zukan-next').click(); el('zukan-next').click();
+    /* おとなのひと の「ぜんぶ みる」＝記録を 変えずに 1つの なかまを 見る */
+    el('grown-zukan-all').click(); el('ztab-' + cat).click();
   } else {
-    S.cIndex = 8; S.cLeaves = 23;   /* つぎの 1まいで 9ひき目（ヘラクレスオオカブト）が うまれる */
+    if (mode === 'bornadd') { old54(); S.cLeaves = 23; }   /* つぎの 1まいで 足した 1ぴき目（ティティウスシロカブト）が うまれる */
+    else { S.cIndex = 8; S.cLeaves = 23; }   /* つぎの 1まいで 9ひき目（ヘラクレスオオカブト）が うまれる */
     w.CM.ui.setTimer(false);
     S.g.kisetsu.level = 1; w.CM.ui.startRound('kisetsu');
     for (i = 0; i < 20 && el('scr-result').style.display === 'none'; i++) {

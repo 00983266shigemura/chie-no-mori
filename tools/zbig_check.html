@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <!-- ずかんの おおきな え＋かいせつ の 検査（CCが使う。tools/check_all.zsh から よぶ・しげ指示 12/9「押したら説明が出るように」）
-     おとなのひと の「ずかんの絵を全部見る」で 54ひき 全部を 1ぴきずつ おし、
-     ①大きな わくが 出る ②なまえ と かいせつ 3ぎょう ③わくが iPad よこおき（1024×640）に おさまり、文が「とじる」に かさならない
-     ④「とじる」と まわりの タップで とじる ⑤ふだんの ずかんでは まだの わく（？？？）は ボタンで なく、おしても ひらかない
+     v13＝ずかん 108ひき・なかま（5つ）の きりかえ。おとなのひと の「ずかんの絵を全部見る」で 5つの なかまを 順に 開き、108ひき 全部を 1ぴきずつ おし、
+     ①その なかまの ます が 1がめん（iPad よこおき 1024×640）に スクロールなしで おさまる・ますの 数が 共通の 部品（ZL.inCat）と 同じ・えらんだ しるしは 1つ
+     ②大きな わくが 出る ③なまえ と かいせつ 3ぎょう ④わくが 1がめんに おさまり、文が「とじる」に かさならない
+     ⑤「とじる」と まわりの タップで とじる ⑥ふだんの ずかんでは まだの わく（？？？）は ボタンで なく、おしても ひらかない
      を 測る。#size=〈よこ〉x〈たて〉で 大きさを かえられる（負の対照＝小さく して FAIL に なるか） -->
 <html lang="ja"><head><meta charset="utf-8"><title>zbig check</title></head>
 <body style="margin:0">
@@ -19,18 +20,37 @@ document.getElementById('f').onload = function () {
   w.onerror = function (m) { errs.push(String(m)); };
   function el(id) { return d.getElementById(id); }
   function shown() { return el('zukan-big') && el('zukan-big').style.display === 'block'; }
+  /* いまの がめんが 1がめんに おさまるか（たて・よこの はみだし）＋ます が 1つも がめんの そとに 出ていないか */
+  function fit(tag) {
+    var de = d.documentElement, h = Math.max(de.scrollHeight, d.body.scrollHeight), wd = Math.max(de.scrollWidth, d.body.scrollWidth), cs, k, r;
+    if (h > H || wd > W) { fails.push(tag + ' はみだし たて=' + h + ' よこ=' + wd); }
+    cs = el('zukan-list').getElementsByClassName('zcard');
+    for (k = 0; k < cs.length; k++) { r = cs[k].getBoundingClientRect(); if (r.bottom > H + 0.5 || r.right > W + 0.5 || r.left < -0.5 || r.top < -0.5) { fails.push(tag + ' ます ' + k + ' が がめんの そと（' + Math.round(r.right) + 'x' + Math.round(r.bottom) + '）'); break; } }
+    return h;
+  }
   try {
-    var pages = 0, bs, i, k, nm, ps, box, cls, last, cv, nb = 0, nn = 0, pg, guard = 0;
+    var ZL = w.ZL, cats = ZL.CATS, tabs, bs, i, c, k, m, nm, ps, box, cls, last, cv, nb = 0, nn = 0, nOn, want, per = [], seen = {}, maxH = 0, hh, cards;
     el('grown-zukan-all').click();
-    do {
-      pages++;
+    tabs = el('zukan-tabs').getElementsByTagName('button');
+    if (tabs.length !== 5 || cats.length !== 5) { fails.push('なかまの ボタンが 5つで ない（' + tabs.length + '）'); }
+    for (c = 0; c < tabs.length; c++) {
+      tabs[c].click();
+      want = ZL.inCat(cats[c][0]);
+      nOn = 0; for (m = 0; m < tabs.length; m++) { if ((' ' + tabs[m].className + ' ').indexOf(' on ') >= 0) { nOn++; } }
+      if (nOn !== 1 || (' ' + tabs[c].className + ' ').indexOf(' on ') < 0) { fails.push(cats[c][0] + ' えらんだ しるしが 1つで ない（' + nOn + '）'); }
+      if (tabs[c].textContent.indexOf(cats[c][1] + ' ') !== 0 || !/ \d+／\d+$/.test(tabs[c].textContent)) { fails.push(cats[c][0] + ' ボタンの 字（' + tabs[c].textContent + '）'); }
+      hh = fit(cats[c][0]); if (hh > maxH) { maxH = hh; }
       bs = el('zukan-list').getElementsByTagName('button');
+      cards = el('zukan-list').getElementsByClassName('zcard');
+      per.push(bs.length);
+      if (bs.length !== want.length || cards.length !== want.length) { fails.push(cats[c][0] + ' ますの 数 ' + bs.length + '（' + want.length + ' の はず）'); }
       for (i = 0; i < bs.length; i++) {
         n++;
         bs[i].click();
         nm = el('zb-name').textContent; ps = el('zb-text').getElementsByTagName('p');
-        if (!shown()) { fails.push('p' + pages + '-' + i + ' 大きな わくが 出ない'); continue; }
-        if (!nm || bs[i].textContent.indexOf(nm) !== 0) { fails.push('p' + pages + '-' + i + ' なまえ ちがい（' + nm + '・' + bs[i].textContent + '）'); }
+        if (!shown()) { fails.push(cats[c][0] + '-' + i + ' 大きな わくが 出ない'); continue; }
+        if (!nm || bs[i].textContent.indexOf(nm) !== 0 || nm !== ZL.nameOf(want[i])) { fails.push(cats[c][0] + '-' + i + ' なまえ ちがい（' + nm + '・' + bs[i].textContent + '）'); }
+        if (seen[nm]) { fails.push(nm + ' が 2かい 出た'); } seen[nm] = 1;
         if (ps.length !== 3) { fails.push(nm + ' かいせつ ' + ps.length + 'ぎょう'); }
         box = el('zb-box').getBoundingClientRect(); cls = el('zb-close').getBoundingClientRect();
         last = ps.length ? ps[ps.length - 1].getBoundingClientRect() : null; cv = el('zb-cv') || el('zb-img');
@@ -39,30 +59,23 @@ document.getElementById('f').onload = function () {
         if (last && last.bottom > cls.top + 0.5) { fails.push(nm + ' 文が とじる に かさなる（' + Math.round(last.bottom) + '>' + Math.round(cls.top) + '）'); }
         /* 絵の 大きさは offsetWidth（ひらく ときの ふくらむ 動き＝transform を ふくめない） */
         if (!cv || cv.offsetWidth < 200) { fails.push(nm + ' 絵が 小さい（' + (cv ? cv.tagName + ' ' + Math.round(cv.getBoundingClientRect().width) + ' style=' + cv.style.width + ' attr=' + cv.getAttribute('width') : 'なし') + '）'); }
-        el('zb-close').click();
-        if (shown()) { fails.push(nm + ' とじる で とじない'); }
+        /* なかまごとに はじめの 1ぴきは まわりの くらい ところ を タップで とじる・ほかは「とじる」 */
+        if (i === 0) { el('zukan-big').click(); if (shown()) { fails.push(nm + ' まわりの タップで とじない'); el('zb-close').click(); } }
+        else { el('zb-close').click(); if (shown()) { fails.push(nm + ' とじる で とじない'); } }
       }
-      pg = el('zukan-page').textContent;
-      el('zukan-next').click(); guard++;
-    } while (el('zukan-next').style.visibility !== 'hidden' && guard < 20);
-    /* さいごの ページ */
-    pages++;
-    bs = el('zukan-list').getElementsByTagName('button');
-    for (i = 0; i < bs.length; i++) {
-      n++; bs[i].click();
-      ps = el('zb-text').getElementsByTagName('p');
-      if (!shown() || ps.length !== 3) { fails.push('さいごの ページ ' + i + ' ' + ps.length + 'ぎょう'); }
-      /* まわりの くらい ところ を タップ */
-      el('zukan-big').click();
-      if (shown()) { fails.push('まわりの タップで とじない'); }
     }
+    /* おおきな えが 出た まま なかまを かえると とじる */
+    tabs[0].click(); bs = el('zukan-list').getElementsByTagName('button'); bs[0].click(); tabs[1].click();
+    if (shown()) { fails.push('なかまを かえても おおきな えが のこる'); el('zb-close').click(); }
     el('zukan-back').click();
-    /* ふだんの ずかん＝まだの わくは ボタンで なく、おしても ひらかない */
+    /* ふだんの ずかん＝はじめは カブトムシ・まだの わくは ボタンで なく、おしても ひらかない（5つの なかま 全部） */
     el('zukan-btn').click();
-    guard = 0;
-    while (el('zukan-prev').style.visibility !== 'hidden' && guard < 20) { el('zukan-prev').click(); guard++; }
-    guard = 0;
-    for (;;) {
+    tabs = el('zukan-tabs').getElementsByTagName('button');
+    if ((' ' + tabs[0].className + ' ').indexOf(' on ') < 0) { fails.push('ふだんの ずかんの はじめが カブトムシで ない'); }
+    if (!/^\d+／108 ひき$/.test(el('zukan-total').textContent)) { fails.push('ぜんたいの かず（' + el('zukan-total').textContent + '）'); }
+    for (c = 0; c < tabs.length; c++) {
+      tabs[c].click();
+      hh = fit('ふだん ' + cats[c][0]); if (hh > maxH) { maxH = hh; }
       var none = el('zukan-list').getElementsByClassName('none');
       for (k = 0; k < none.length; k++) {
         nn++;
@@ -71,15 +84,13 @@ document.getElementById('f').onload = function () {
         if (shown()) { fails.push('まだの わくで ひらいた'); el('zb-close').click(); }
       }
       nb += el('zukan-list').getElementsByTagName('button').length;
-      if (el('zukan-next').style.visibility === 'hidden' || guard > 20) { break; }
-      el('zukan-next').click(); guard++;
     }
     el('zukan-back').click();
   } catch (e) { fails.push('れいがい ' + e); }
   if (errs.length) { fails.push('エラー ' + errs.join(' / ')); }
-  put('ZBIG size=' + W + 'x' + H + ' おした=' + n + ' ふだんの ボタン=' + nb + ' まだの わく=' + nn);
+  put('ZBIG size=' + W + 'x' + H + ' おした=' + n + '（なかまごと ' + (per ? per.join('・') : '') + '） ふだんの ボタン=' + nb + ' まだの わく=' + nn + ' MAXH=' + maxH);
   if (fails.length) { put(fails.slice(0, 12).join('\n')); }
-  put(fails.length === 0 && n === 54 ? 'ZBIG=PASS' : 'ZBIG=FAIL');
+  put(fails.length === 0 && n === 108 && nb + nn === 108 && per.join(',') === '26,35,27,12,8' ? 'ZBIG=PASS' : 'ZBIG=FAIL');
 };
 </script>
 </body></html>

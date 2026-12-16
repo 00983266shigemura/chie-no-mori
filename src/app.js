@@ -18,7 +18,7 @@
 
   var CM = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  CM.APP_VERSION = 12;
+  CM.APP_VERSION = 13;
   CM.SCHEMA = 1;
   CM.STORE_KEY = 'chie_no_mori_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での この アプリの 名前。控え＝S.zl・つなぐ 設定＝S.zlOn（記録 chie_no_mori_v1 の 中） */
@@ -1109,6 +1109,11 @@
   ];
   /* そのほか（ずかんの つながり・v10）＝ほかの アプリの いきもので、自前の canvas の 絵に ないもの。絵は img/zo/<id>.png（共通の 絵を 写した もの） */
   var OTHER_IMGS = ['erefasu_zoukabuto', 'zou'];
+  /* v13＝ずかんを 108ひきへ。足した 54ひき（ZL.ADD・6本 共通の 並び）も 絵は img/zo/<id>.png。記号は 共通の 部品から 引く（ここに 書き写さない） */
+  (function () {
+    var i, add = (global.ZL && global.ZL.ADD) ? global.ZL.ADD : [];
+    for (i = 0; i < add.length; i++) { OTHER_IMGS.push(add[i]); }
+  })();
   var ZIMG = {};
   CM.onImgReady = null;
   function zimg(id, dir) {
@@ -1150,7 +1155,7 @@
     }
   })();
   CM.picById = function (id) { return PIC_BY_ID[id]; };
-  /* ずかんの 並び（v10・6本 共通）＝甲虫44種（共通の 並び）の あとに そのほか 10（ZL.OTHER の 並び・名前は ZL.nameOf）。
+  /* ずかんの 並び（v10・6本 共通）＝甲虫44種（共通の 並び）の あとに そのほか（ZL.OTHER の 並び＝前の 10＋v13 で 足した 54・名前は ZL.nameOf）＝108ひき。
      自前の 8つは そのほかに 入っていて canvas の 絵の まま。ZL が 無い ときは 今までの 並び（PICS） */
   var ZALL = null;
   CM.zukanAll = function () {
@@ -1404,10 +1409,48 @@
       a = []; for (i = 0; i < PICS.length; i++) { if (global.ZL.ALLOW.indexOf(PICS[i].id) < 0) { a.push(PICS[i].id); } }
       ok(a.length === 0, 'ZL 自前の 絵の 記号は 全部 許可表に ある（ない ' + a.join(',') + '）');
       b = []; for (i = 0; i < global.ZL.ALLOW.length; i++) { if (!PIC_BY_ID[global.ZL.ALLOW[i]]) { b.push(global.ZL.ALLOW[i]); } }
-      ok(b.length === 0, 'ZL 許可表の 54は 全部 絵が ある（ない ' + b.join(',') + '）');
-      /* 54ひきの 並び＝甲虫44種の あとに そのほか 10 */
+      ok(b.length === 0 && global.ZL.ALLOW.length === 108, 'ZL 許可表の 108は 全部 絵が ある（ない ' + b.join(',') + '）');
+      /* 108ひきの 並び＝甲虫44種の あとに そのほか（前の 10＋足した 54）。前の 54ひきの 位置は 変わらない */
       a = CM.zukanAll();
-      ok(a.length === 54 && a[0].id === global.ZL.MAIN[0] && a[43].id === global.ZL.MAIN[43] && a[44].id === global.ZL.OTHER[0] && a[53].id === global.ZL.OTHER[9] && a[46].name === 'さかな' && a[45].name === 'エレファスゾウカブト', 'ZL ずかんは 54ひき（44種＋そのほか 10）');
+      ok(a.length === 108 && a[0].id === global.ZL.MAIN[0] && a[43].id === global.ZL.MAIN[43] && a[44].id === global.ZL.OTHER[0] && a[53].id === 'zou' && a[54].id === global.ZL.ADD[0] && a[54].id === 'dynastes_tityus' && a[107].id === global.ZL.ADD[53] && a[46].name === 'さかな' && a[45].name === 'エレファスゾウカブト' && a[54].name === 'ティティウスシロカブト', 'ZL ずかんは 108ひき（44種＋そのほか 10＋足した 54）');
+      /* 108ひき 全部に 絵の 登録・なまえ・かいせつ 3ぎょう */
+      b = []; for (i = 0; i < a.length; i++) { if (!PIC_BY_ID[a[i].id] || typeof PIC_BY_ID[a[i].id].draw !== 'function' || !a[i].name || !PIC_BY_ID[a[i].id].name || global.ZL.descOf(a[i].id).length !== 3) { b.push(a[i].id); } }
+      ok(b.length === 0, 'ZL 108ひき 全部に 絵の 登録と なまえと かいせつ 3ぎょう（ない ' + b.join(',') + '）');
+      ok(OTHER_IMGS.length === 56 && OTHER_IMGS[0] === 'erefasu_zoukabuto' && OTHER_IMGS[1] === 'zou' && OTHER_IMGS[2] === global.ZL.ADD[0] && OTHER_IMGS[55] === global.ZL.ADD[53], 'ZL そのほかの 絵は 56（前の 2＋足した 54）');
+      /* なかま 5つの 数（26・35・27・12・8） */
+      b = {}; for (i = 0; i < a.length; i++) { k = global.ZL.catOf(a[i].id); b[k] = (b[k] || 0) + 1; }
+      ok(global.ZL.CATS.length === 5 && b.kabuto === 26 && b.kuwagata === 35 && b.kouchuu === 27 && b.tokage === 12 && b.hoka === 8, 'ZL なかま 5つの 数（' + [b.kabuto, b.kuwagata, b.kouchuu, b.tokage, b.hoka].join('・') + '）');
+      /* 前の 54ひきが そろった 記録から＝つぎは dynastes_tityus・54回で 108ひき 全部・そこで「そろった！」・その あとは 今までの 2しゅうめ */
+      (function () {
+        var s2 = freshState(), n2, ev, got = [], laps = 0, lapAt = -1, peek, seq = true;
+        for (n2 = 0; n2 < PICS.length; n2++) { s2.zukan.push(PICS[n2].id); }
+        s2.zl = { gen: 0, ids: ['erefasu_zoukabuto', 'zou'] }; s2.cIndex = PICS.length; s2.lap = 1;
+        ok(global.ZL.left(CM.ZL_APP, s2.zukan, s2.zl).length === 54, 'ZL 前の 54ひきが そろった 記録＝全体で まだは 54');
+        peek = CM.nextPicId(s2);
+        ok(peek === 'dynastes_tityus' && s2.cIndex === PICS.length && s2.zukan.length === PICS.length, 'ZL 前の 54ひきの つぎは dynastes_tityus（' + peek + '）');
+        for (n2 = 0; n2 < 54; n2++) {
+          ev = addLeaves(s2, 24);
+          if (!ev.length || ev[0].kind !== 'adult' || ev[0].id !== global.ZL.ADD[n2] || !PIC_BY_ID[ev[0].id] || !PIC_BY_ID[ev[0].id].name) { seq = false; }
+          if (ev.length) { got.push(ev[0].id); }
+          for (i = 1; i < ev.length; i++) { if (ev[i].kind === 'lap') { laps++; lapAt = n2; } }
+        }
+        ok(seq && got.length === 54, 'ZL 足した 54ひきが 1ぴきずつ 並びの とおりに もらえる（' + got.length + '）');
+        ok(global.ZL.left(CM.ZL_APP, s2.zukan, s2.zl).length === 0 && s2.zukan.length === PICS.length + 54, 'ZL 54回で 108ひき 全部（のこり ' + global.ZL.left(CM.ZL_APP, s2.zukan, s2.zl).length + '）');
+        ok(laps === 1 && lapAt === 53 && s2.lap === 2 && s2.cIndex === PICS.length, 'ZL 108ひきめで そろった！ の しらせ（' + laps + '・' + lapAt + '・' + s2.cIndex + '）');
+        ev = addLeaves(s2, 24);
+        ok(ev.length === 1 && ev[0].id === PICS[0].id && s2.cIndex === PICS.length + 1, 'ZL 108ひきの あとは 今までの 選び方（' + (ev[0] && ev[0].id) + '）');
+      })();
+      /* 古い 記録（前の 54ひき だけ・v12 までの 形）を 読んでも 1ぴきも へらない */
+      (function () {
+        var old = { schema: CM.SCHEMA, zukan: [], zl: { gen: 3, ids: ['erefasu_zoukabuto', 'zou', 'kanabun'] } }, s2, n2, all2 = CM.zukanAll(), seen = 0, lost = [];
+        for (n2 = 0; n2 < PICS.length; n2++) { old.zukan.push(PICS[n2].id); }
+        old.zukan.push(PICS[0].id);   /* 2しゅうめの 1ぴき（回数） */
+        s2 = JSON.parse(JSON.stringify(old));
+        for (n2 = 0; n2 < s2.zukan.length; n2++) { if (!PIC_BY_ID[s2.zukan[n2]] || global.ZL.ALLOW.indexOf(s2.zukan[n2]) < 0) { lost.push(s2.zukan[n2]); } }
+        for (n2 = 0; n2 < s2.zl.ids.length; n2++) { if (!PIC_BY_ID[s2.zl.ids[n2]] || !global.ZL.has(s2.zl, s2.zl.ids[n2])) { lost.push(s2.zl.ids[n2]); } }
+        for (n2 = 0; n2 < 54; n2++) { if (s2.zukan.indexOf(all2[n2].id) >= 0 || global.ZL.has(s2.zl, all2[n2].id)) { seen++; } }
+        ok(lost.length === 0 && seen === 54 && s2.zukan.length === PICS.length + 1 && s2.zl.gen === 3 && global.ZL.left(CM.ZL_APP, s2.zukan, s2.zl).length === 54, 'ZL 古い 記録（前の 54ひき だけ）を 読んでも 1ぴきも へらない（' + seen + '・なくした ' + lost.join(',') + '）');
+      })();
       /* つぎの 虫＝ほかの アプリで 見つけた 虫を とばす */
       s = freshState(); s.zl = { gen: 0, ids: [PICS[0].id, PICS[1].id] };
       ok(CM.nextPicId(s) === PICS[2].id && s.cIndex === 0, 'ZL つぎの 虫を 見るだけ では 記録を 変えない');
@@ -1416,8 +1459,8 @@
       s = freshState(); s.zl = { gen: 0, ids: [] }; for (i = 0; i < PICS.length; i++) { s.zl.ids.push(PICS[i].id); } s.cIndex = 7;
       k = addLeaves(s, 24); ok(k.length === 1 && k[0].id === 'erefasu_zoukabuto' && s.cIndex === 7 && CM.picById(k[0].id).name === 'エレファスゾウカブト', 'ZL 自分の 並びが そろったら 全体で まだの 虫から（' + (k[0] && k[0].id) + '・' + s.cIndex + '）');
       /* 全体で そろった その 1ぴきで 今までの 終わり方（そろった！ Nしゅうめ）・つぎは 並びの はじめ */
-      s = freshState(); s.zl = { gen: 0, ids: global.ZL.ALLOW.slice(0, 53) }; s.cIndex = 7;
-      k = addLeaves(s, 24); ok(k.length === 2 && k[0].id === 'zou' && k[1].kind === 'lap' && s.lap === 1 && s.cIndex === PICS.length, 'ZL 全体で そろったら そろった！ の しらせ（' + (k[0] && k[0].id) + '・' + s.cIndex + '）');
+      s = freshState(); s.zl = { gen: 0, ids: global.ZL.ALLOW.slice(0, 107) }; s.cIndex = 7;
+      k = addLeaves(s, 24); ok(k.length === 2 && k[0].id === global.ZL.ADD[53] && k[1].kind === 'lap' && s.lap === 1 && s.cIndex === PICS.length, 'ZL 全体で そろったら そろった！ の しらせ（' + (k[0] && k[0].id) + '・' + s.cIndex + '）');
       k = addLeaves(s, 24); ok(k.length === 1 && k[0].id === PICS[0].id && s.cIndex === PICS.length + 1, 'ZL そろった あとは 今までの 2しゅうめ（' + (k[0] && k[0].id) + '）');
       /* 全体で そろって いれば 今までの 選び方と 終わり方（52 で しゅう） */
       s = freshState(); s.zl = { gen: 0, ids: global.ZL.ALLOW.slice(0) }; s.cIndex = PICS.length - 1;

@@ -68,8 +68,15 @@ def main():
         sys.exit('✕ img/zukan/ の絵（%d枚）と app.js の ZUKAN_IMGS（%d）が合いません' % (len(zimgs), n_z))
     # ずかんの「そのほか」（v10）＝zlink.js の Z.OTHER のうち、app.js の 自前の canvas の 絵（PICS の 前の 8つ）に ないものだけ 絵を 写す（img/zo/<id>.png）。
     # app.js の OTHER_IMGS・img/zo/ の 絵・Z.OTHER の 3つが 合わなければ 止める
-    zo = re.search(r"Z\.OTHER = \[([^\]]*)\]", zl)
+    # v13（zlink.js 版4）＝Z.OTHER は 前の 10（Z.OTHER_OLD）＋足した 54（Z.ADD）。足した 54 は 全部 絵（img/zo/）で、app.js は ZL.ADD から 引く（書き写さない）
+    zo = re.search(r"Z\.OTHER_OLD = \[([^\]]*)\]", zl)
     zoids = re.findall(r"'([a-z_]+)'", zo.group(1)) if zo else []
+    za = re.search(r"Z\.ADD = \[([^\]]*)\]", zl)
+    addids = re.findall(r"'([a-z_]+)'", za.group(1)) if za else []
+    if len(addids) != 54 or len(set(addids)) != 54 or 'Z.OTHER = Z.OTHER_OLD.concat(Z.ADD);' not in zl:
+        sys.exit('✕ zlink.js の Z.ADD（%d）が 54 では ありません（版4 の 形では ない）' % len(addids))
+    if 'global.ZL.ADD' not in app.split('var OTHER_IMGS = [')[1].split('var ZIMG')[0]:
+        sys.exit('✕ app.js が 足した 54ひき（ZL.ADD）を そのほかの 絵に 入れていません')
     canvas_ids = re.findall(r"\{ id: '([a-z_]+)', name: '[^']+', draw: function", app.split('var PICS = [')[1].split('var ZUKAN_IMGS')[0]) if 'var PICS = [' in app else []
     oi = re.search(r"var OTHER_IMGS = \[([^\]]*)\]", app)
     oids = re.findall(r"'([a-z_]+)'", oi.group(1)) if oi else []
@@ -81,8 +88,11 @@ def main():
     if bad:
         sys.exit('✕ 自前の 絵の 記号が Z.OTHER に ありません（記号を 作らず 止める）: %s' % bad)
     need = sorted(z for z in zoids if z not in canvas_ids)
-    if sorted(oids) != need or zoimgs != sorted('zo/' + z + '.png' for z in need):
-        sys.exit('✕ そのほかの 絵が 合いません＝要る %s・OTHER_IMGS %s・img/zo/ %s' % (need, oids, zoimgs))
+    if sorted(oids) != need or zoimgs != sorted('zo/' + z + '.png' for z in need + addids):
+        sys.exit('✕ そのほかの 絵が 合いません＝要る %s＋足した %d・OTHER_IMGS %s・img/zo/ %d枚' % (need, len(addids), oids, len(zoimgs)))
+    # ずかんの 108ひき 全部に、アプリが 読む 場所の 絵が ある（自前の canvas 8・img/zukan 44・img/zo 56）
+    if len(canvas_ids) + len(zimgs) + len(zoimgs) != 108:
+        sys.exit('✕ ずかんの 絵が 108 では ありません（%d）' % (len(canvas_ids) + len(zimgs) + len(zoimgs)))
     imgs = imgs + zimgs + zoimgs
     manifest = (
         'CACHE MANIFEST\n'
