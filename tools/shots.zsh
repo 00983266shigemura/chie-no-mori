@@ -6,7 +6,7 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 /usr/bin/python3 "$ROOT/tools/mkpage.py" > /dev/null || exit 1
 for t in "$@"; do
   TMR=""; [[ "$t" == timer* ]] && { TMR="&timer=1"; t="${t#timer}"; }
-  "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1024,700 --hide-scrollbars \
+  "$CHROME" --headless=new --disable-gpu --no-sandbox --allow-file-access-from-files --virtual-time-budget=20000 --window-size=1024,700 --hide-scrollbars --blink-settings=preferredColorScheme=1 \
     --screenshot="$ROOT/logs/shot_$t.png" "file://$ROOT/tools/fit_check.html#size=1024x640&shot=$t$TMR" > /dev/null 2>&1
   [[ -s "$ROOT/logs/shot_$t.png" ]] && print "✓ $t → logs/shot_$t.png" || print "✕ $t"
 done

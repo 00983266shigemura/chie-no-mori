@@ -17,6 +17,8 @@ function put(s) { document.getElementById('out').textContent += s + '\n'; }
 document.getElementById('f').onload = function () {
   var w = this.contentWindow, d = w.document, errs = [], played = 0;
   w.onerror = function (m) { errs.push(String(m)); };
+  /* 撮影の ときは 出はじめの 動き（ふわっと 出る）を 止める＝出きった 姿を 撮る */
+  if (shot) { var noAnim = d.createElement('style'); noAnim.textContent = '*{-webkit-animation:none !important; animation:none !important;}'; d.head.appendChild(noAnim); }
   function el(id) { return d.getElementById(id); }
   function meas(tag) {
     var de = d.documentElement, h = Math.max(de.scrollHeight, d.body.scrollHeight), wd = Math.max(de.scrollWidth, d.body.scrollWidth);

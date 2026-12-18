@@ -19,26 +19,47 @@
   function on(id, fn) { var n = el(id); if (n) { n.addEventListener('click', fn, false); } }
   function sizeCanvas(c, w, h) { c.style.width = w + 'px'; c.style.height = h + 'px'; c.setAttribute('width', String(w)); c.setAttribute('height', String(h)); }
 
+  /* ================= あそびの タイルの 絵（v14・字が 読めなくても 絵で えらべる。白い 線の 絵） ================= */
+  var GS = 'fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"';
+  var GF = 'fill="#fff"';
+  var GICON = {
+    ten: '<path ' + GS + ' d="M10 38L10 10L24 24L38 10L38 38"/><circle ' + GF + ' cx="10" cy="10" r="4"/><circle ' + GF + ' cx="38" cy="10" r="4"/><circle ' + GF + ' cx="24" cy="24" r="4"/><circle ' + GF + ' cx="10" cy="38" r="4"/><circle ' + GF + ' cx="38" cy="38" r="4"/><circle ' + GF + ' cx="24" cy="10" r="2.5" opacity="0.6"/><circle ' + GF + ' cx="24" cy="38" r="2.5" opacity="0.6"/><circle ' + GF + ' cx="10" cy="24" r="2.5" opacity="0.6"/><circle ' + GF + ' cx="38" cy="24" r="2.5" opacity="0.6"/>',
+    kagami: '<path ' + GS + ' stroke-dasharray="4 5" d="M24 5v38"/><path ' + GF + ' d="M19 12v24H6z"/><path ' + GS + ' d="M29 12v24h13z"/>',
+    kazoe: '<circle ' + GF + ' cx="13" cy="14" r="7"/><path ' + GF + ' d="M35 6l8 14H27z"/><rect ' + GF + ' x="6" y="28" width="13" height="13" rx="2"/><circle ' + GS + ' cx="35" cy="34" r="7"/>',
+    shiso: '<path ' + GF + ' d="M24 30l8 12H16z"/><path ' + GS + ' stroke-width="4" d="M5 34L43 22"/><circle ' + GF + ' cx="11" cy="24" r="7"/><rect ' + GS + ' x="32" y="9" width="10" height="10" rx="2"/>',
+    tonneru: '<path ' + GF + ' d="M8 42V24a16 16 0 0 1 32 0v18h-9V25a7 7 0 0 0-14 0v17z"/><path ' + GS + ' d="M2 14h8M6 10l4 4-4 4"/><circle ' + GF + ' cx="24" cy="36" r="4"/>',
+    onaji: '<rect ' + GF + ' x="4" y="8" width="8" height="8" rx="1.5"/><rect ' + GF + ' x="4" y="18" width="8" height="8" rx="1.5"/><rect ' + GF + ' x="14" y="18" width="8" height="8" rx="1.5"/><rect ' + GF + ' x="26" y="22" width="8" height="8" rx="1.5"/><rect ' + GF + ' x="26" y="32" width="8" height="8" rx="1.5"/><rect ' + GF + ' x="36" y="32" width="8" height="8" rx="1.5"/><path ' + GS + ' d="M30 8h10M30 14h10"/>',
+    kasane: '<rect ' + GS + ' x="6" y="6" width="24" height="24" rx="4"/><rect ' + GF + ' opacity="0.85" x="18" y="18" width="24" height="24" rx="4"/>',
+    kisetsu: '<circle ' + GF + ' cx="24" cy="12" r="7"/><circle ' + GF + ' cx="12" cy="21" r="7"/><circle ' + GF + ' cx="36" cy="21" r="7"/><circle ' + GF + ' cx="17" cy="35" r="7"/><circle ' + GF + ' cx="31" cy="35" r="7"/><circle fill="#ffd33d" cx="24" cy="24" r="6"/>',
+    kotoba: '<path ' + GF + ' d="M8 6h32a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z"/><circle fill="#d9912a" cx="14" cy="20" r="3.5"/><circle fill="#d9912a" cx="24" cy="20" r="3.5"/><circle fill="#d9912a" cx="34" cy="20" r="3.5"/>',
+    ohanashi: '<path ' + GF + ' d="M24 12C19 8 11 7 4 9v28c7-2 15-1 20 3z"/><path ' + GS + ' d="M24 12c5-4 13-5 20-3v28c-7-2-15-1-20 3z"/>',
+    mix: '<circle ' + GF + ' cx="13" cy="13" r="8"/><rect ' + GF + ' x="27" y="5" width="16" height="16" rx="3"/><path ' + GF + ' d="M13 27l9 16H4z"/><path ' + GF + ' d="M35 26l2.8 6 6.5.9-4.7 4.5 1.1 6.4L35 40.8l-5.700 3 1.1-6.4-4.7-4.5 6.5-.9z"/>'
+  };
+  function gIcon(id) { return '<span class="gi"><svg viewBox="0 0 48 48" aria-hidden="true">' + (GICON[id] || '') + '</svg></span>'; }
+  function lvDots(level) { var i, t = '<span class="lv">'; for (i = 1; i <= 3; i++) { t += '<i' + (i <= level ? ' class="on"' : '') + '></i>'; } return t + '</span>'; }
+  function ku(name) { try { return global.KU && global.KU[name] ? global.KU : null; } catch (e) { return null; } }
+
   /* ================= はじめの がめん ================= */
   function renderHome() {
     var who = S.name ? S.name + ' の' : '', stage = CM.stageOf(S.cLeaves), pic = CM.picById(CM.nextPicId(S)) || CM.PICS[S.cIndex % CM.PICS.length];
     var next = CM.nextRankAt(S.total), need = CM.GROW[3] - S.cLeaves, i, g, st, box = el('genre-list'), b;
-    setText(el('home-rank'), who + ' かんむり：' + CM.rankOf(S.total));
-    setText(el('home-leaves'), 'はっぱ ' + S.total + 'まい' + (next !== null ? '（つぎの かんむりまで あと ' + (next - S.total) + 'まい）' : '（いちばん うえ！）'));
-    setText(el('home-stage'), CM.STAGE_NAME[stage] + (stage === 3 ? '' : '（せいちゅうまで あと ' + need + 'まい）'));
+    setText(el('home-rank'), who + ' ' + CM.rankOf(S.total));
+    setText(el('home-leaves'), (next !== null ? 'つぎの かんむりまで あと ' + (next - S.total) + 'まい' : 'いちばん うえの かんむり！'));
+    setText(el('home-stage'), CM.STAGE_NAME[stage] + (stage === 3 ? '' : '・あと ' + need + 'まい'));
+    if (ku('meter')) { global.KU.meter(el('home-meter'), S.cLeaves / CM.GROW[3], 'はっぱ ' + Math.min(S.cLeaves, CM.GROW[3]) + '／' + CM.GROW[3]); }
     setText(el('home-creature'), stage >= 2 ? pic.name + ' に なるかな？' : 'なにに なるかな？');
     CM.paintStage(el('home-egg'), stage, pic.id);
     setText(el('home-zukan-count'), 'ずかん ' + zTotal() + 'ひき');
-    setText(el('home-ver'), '（v' + CM.APP_VERSION + '）');
+    setText(el('home-ver'), 'v' + CM.APP_VERSION);
     box.innerHTML = '';
     for (i = 0; i < CM.GENRES.length; i++) {
       g = CM.GENRES[i]; st = S.g[g.id];
       b = doc.createElement('button'); b.className = 'gbtn g-' + g.id; b.setAttribute('data-g', g.id);
-      b.innerHTML = '<b>' + g.name + '</b><span>' + g.sub + '</span><span class="rec">' + CM.LEVEL_NAME[st.level] + (st.rounds ? '・' + st.ok + '／' + st.q + ' せいかい' : '') + '</span>';
+      b.innerHTML = gIcon(g.id) + '<b>' + g.name + '</b>' + lvDots(st.level);
       box.appendChild(b);
     }
     b = doc.createElement('button'); b.className = 'gbtn g-mix'; b.setAttribute('data-g', 'mix');
-    b.innerHTML = '<b>まぜまぜ</b><span>いろいろな もんだいが つぎつぎ でる（ほんばんみたい）</span><span class="rec">' + (S.mix.rounds ? S.mix.ok + '／' + S.mix.q + ' せいかい' : '') + '</span>';
+    b.innerHTML = gIcon('mix') + '<b>まぜまぜ</b><span class="lv"></span>';
     box.appendChild(b);
   }
 
@@ -177,6 +198,7 @@
     stopTimer(); hideStory();
     setText(el('play-genre'), g.name + '（' + CM.LEVEL_NAME[q.level] + '）' + (q.retest ? '・にた もんだい' : '') + (q.nParts ? '・' + (q.partIdx + 1) + '／' + q.nParts : ''));
     setText(el('play-no'), (G.idx + 1) + ' ／ ' + G.qs.length + ' もんめ');
+    if (ku('dots')) { global.KU.dots(el('play-dots'), G.qs.length, G.idx); }
     setText(el('q-text'), CM.questionText(q));
     if (q.imgStem) {
       stem.style.display = 'none'; el('q-stem-html').style.display = 'block'; paintStemHtml(q);
@@ -241,6 +263,7 @@
       node.className += ' right';
       setText(node.getElementsByClassName('mark')[0], '✓ せいかい');
       gotRight();
+      if (ku('sparkle')) { global.KU.sparkle(node); }   /* こたえた あとの 小さな 粒（K27・10個） */
     } else {
       G.tries++; G.streak = 0;
       node.className += ' wrong';
@@ -322,7 +345,7 @@
     if (G.done) { return; }
     for (k in T.set) { if (T.set.hasOwnProperty(k)) { n++; } }
     if (n === 0) { setText(el('msg'), 'まだ なにも かいていないよ'); el('msg').className = 'msg warn'; return; }
-    if (sig === q.modelSig) { T.cur = null; paintTen(); gotRight(); return; }
+    if (sig === q.modelSig) { T.cur = null; paintTen(); gotRight(); if (ku('sparkle')) { global.KU.sparkle(el('ten-canvas')); } return; }
     G.tries++; G.streak = 0;
     if (G.tries === 1) {
       CM.snd.play('oshii');
@@ -358,6 +381,8 @@
     setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
     setText(el('res-score'), gname + '：' + G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
     setText(el('res-stars'), stars);
+    if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.qs.length); }   /* 字は 同じ ★☆・。1つずつ 出す */
+    if (ku('meter')) { global.KU.meter(el('res-meter'), adultIdOf(events) ? 1 : S.cLeaves / CM.GROW[3], adultIdOf(events) ? 'うまれた！' : 'はっぱ ' + Math.min(S.cLeaves, CM.GROW[3]) + '／' + CM.GROW[3]); }
     setText(el('res-leaves'), 'はっぱ ＋' + G.leaves + 'まい（ぜんぶで ' + S.total + 'まい）');
     for (i = 0; i < events.length; i++) {
       if (events[i].kind === 'stage') { lines.push(CM.STAGE_NAME[events[i].stage] + ' に なった！'); }
@@ -375,7 +400,9 @@
     CM.paintStage(el('res-egg'), lastRes.stage, lastRes.id);
     stopTimer();
     show('result');
+    if (adultId && ku('confetti')) { global.KU.confetti(); }   /* 大きな 達成（うまれた）だけ 紙ふぶき（K27） */
   }
+  function adultIdOf(events) { var i; for (i = 0; i < events.length; i++) { if (events[i].kind === 'adult') { return events[i].id; } } return null; }
 
   /* ================= ずかん ================= */
   /* ずかん（v13＝108ひき）＝なかま（ZL.CATS の 5つ）で きりかえる。1つの なかまは 1がめん（よこおき・9れつ×4だん＝36ます・いちばん 多い なかまは 35ひき）。はじめは カブトムシ */
@@ -650,6 +677,7 @@
     CM.snd.on = (S.sound !== false); CM.snd.voice = (S.voice !== false);
     on('grown-snd-test', sndTest);
     bindPress();
+    if (ku('decorate')) { global.KU.decorate(); }   /* ボタンの 絵（data-ic）。字は 変えない */
     doc.addEventListener('visibilitychange', function () { if (doc.hidden && CM.snd.keep) { try { CM.snd.keep.pause(); } catch (e) { /* つぎの タッチで もどる */ } } }, false);
     doc.addEventListener('touchend', function () { CM.snd.unlock(); }, false);
     doc.addEventListener('click', function (ev) { CM.snd.unlock(); if (ev.target && ev.target.tagName === 'BUTTON') { CM.snd.play('tap'); } }, false);
