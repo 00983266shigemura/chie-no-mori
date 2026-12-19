@@ -54,8 +54,9 @@
     box.innerHTML = '';
     for (i = 0; i < CM.GENRES.length; i++) {
       g = CM.GENRES[i]; st = S.g[g.id];
-      b = doc.createElement('button'); b.className = 'gbtn g-' + g.id; b.setAttribute('data-g', g.id);
-      b.innerHTML = gIcon(g.id) + '<b>' + g.name + '</b>' + lvDots(st.level);
+      b = doc.createElement('button'); b.className = 'gbtn g-' + g.id + (g.id === S.lastGenre ? ' g-rest' : ''); b.setAttribute('data-g', g.id);
+      if (g.id === S.lastGenre) { b.setAttribute('data-rest', '1'); }   /* さっき えらんだ 型＝つづけては えらべない（しげ指示 12/19・まぜまぜは いつでも） */
+      b.innerHTML = gIcon(g.id) + '<b>' + g.name + '</b>' + (g.id === S.lastGenre ? '<span class="lv">つぎは ほかの</span>' : lvDots(st.level));
       box.appendChild(b);
     }
     b = doc.createElement('button'); b.className = 'gbtn g-mix'; b.setAttribute('data-g', 'mix');
@@ -68,6 +69,8 @@
   function pushQ(qs, q) { var i; if (q.parts) { for (i = 0; i < q.parts.length; i++) { qs.push(q.parts[i]); } } else { qs.push(q); } }
   function startRound(gid) {
     var i, qs = [], order, lv, n;
+    if (gid !== 'mix' && gid === S.lastGenre) { return; }   /* 同じ 型を つづけて えらばない */
+    S.lastGenre = (gid === 'mix') ? '' : gid; CM.saveState(S);   /* まぜまぜを はさめば また えらべる（つづけて ではない） */
     if (gid === 'mix') {
       order = [];
       while (order.length < S.perRound) { order = order.concat(CM.shuffle(CM.GENRES).map ? CM.shuffle(CM.GENRES).map(function (g) { return g.id; }) : []); }
@@ -144,12 +147,14 @@
     var box = el('story-box');
     setText(el('story-text'), q.storyText);
     box.style.display = 'block';
-    el('q-box').style.display = again ? '' : 'none';
+    el('q-box').style.display = again ? qBoxDisp() : 'none';
     el('choices').style.display = again ? '' : 'none';
     el('story-go').style.display = again ? 'none' : 'inline-block';
     CM.snd.say(q.storyText);
   }
-  function hideStory() { el('story-box').style.display = 'none'; el('q-box').style.display = ''; el('choices').style.display = ''; }
+  /* 問題文を 出さない（v15）＝絵の ない 問題（ことばの はじまり・おわり、おはなし）は 問題の わくごと かくす（からの わくを 見せない） */
+  function qBoxDisp() { var q = G && G.qs ? G.qs[G.idx] : null; return (q && !q.imgStem && (q.g === 'kotoba' || q.g === 'ohanashi')) ? 'none' : ''; }
+  function hideStory() { el('story-box').style.display = 'none'; el('q-box').style.display = qBoxDisp(); el('choices').style.display = ''; }
   function storyGo() {
     var q = G.qs[G.idx];
     hideStory();
@@ -379,6 +384,7 @@
     for (i = 0; i < events.length; i++) { if (events[i].kind === 'adult') { zlSync(); break; } }   /* 見つけた ときに 送る（届かなければ 次に 開いた とき） */
     for (i = 0; i < G.qs.length; i++) { stars += (i < G.firstOk) ? '★' : (i < G.ok ? '☆' : '・'); }
     setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
+    el('res-again').style.display = (G.gid === 'mix') ? '' : 'none';   /* 同じ 型を つづけて えらばない（しげ指示 12/19） */
     setText(el('res-score'), gname + '：' + G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
     setText(el('res-stars'), stars);
     if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.qs.length); }   /* 字は 同じ ★☆・。1つずつ 出す */
@@ -622,7 +628,7 @@
     var gb = el('grown-btn'), tc = el('ten-canvas'), touched = false;
     el('genre-list').addEventListener('click', function (ev) {
       var t = ev.target, n = 0;
-      while (t && n < 4) { if (t.getAttribute && t.getAttribute('data-g')) { startRound(t.getAttribute('data-g')); return; } t = t.parentNode; n++; }
+      while (t && n < 4) { if (t.getAttribute && t.getAttribute('data-g')) { if (t.getAttribute('data-rest')) { CM.snd.play('oshii'); return; } startRound(t.getAttribute('data-g')); return; } t = t.parentNode; n++; }
     }, false);
     on('zukan-btn', function () { Z.cat = ''; Z.all = false; renderZukan(); show('zukan'); });   /* cat が 空＝はじめの なかま（カブトムシ）から */
     el('zukan-tabs').addEventListener('click', function (ev) {
@@ -635,12 +641,12 @@
     on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
     on('zb-close', closeBig);
     el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
-    on('play-back', function () { stopTimer(); try { global.speechSynthesis && global.speechSynthesis.cancel(); } catch (e) { /* なくても */ } renderHome(); show('home'); });
+    on('play-back', function () { stopTimer(); try { CM.snd.hush(); } catch (e) { /* なくても */ } renderHome(); show('home'); });
     on('story-say', function () { CM.snd.say(G.qs[G.idx].storyText); });
     on('story-go', storyGo);
     on('next-btn', onNext);
     on('say-btn', function () { CM.snd.say(CM.questionText(G.qs[G.idx])); });
-    on('res-again', function () { startRound(G.gid); });
+    on('res-again', function () { startRound(G.gid); });   /* まぜまぜ の ときだけ 出す（同じ 型は つづけて えらばない） */
     on('res-home', function () { renderHome(); show('home'); });
     on('ten-undo', tenUndo); on('ten-clear', tenClear); on('ten-lift', tenLift); on('ten-check', tenCheck);
     el('choices').addEventListener('click', function (ev) {
@@ -699,6 +705,29 @@
     function ok(cond, label) { if (cond) { pass++; } else { fail++; lines.push('FAIL ' + label); } }
     /* K26 押した 手ごたえ＝子どもが 押す ボタン ぜんぶ＋えらぶ カードに touchstart→press・touchend→はずれる */
     TM.on = false; stopTimer();
+    /* K34 こえ（v15）＝問題文と おはなしは 画面に 出さず、きいて まる の こえ（KV）で 読む。表に 無い 文は 0 */
+    (function () {
+      var KV = global.KV, g0, rest;
+      S.lastGenre = ''; renderHome(); show('home');
+      S.g.tonneru.level = 1; startRound('tonneru');
+      ok(!!KV && KV.last[0] === CM.questionText(G.qs[0]) && el('q-text').offsetHeight === 0, 'K34 こえ もんだいぶんは みせずに こえで よむ（' + (KV ? KV.last[0] : 'KV なし') + '）');
+      S.lastGenre = ''; S.g.ohanashi.level = 3; startRound('ohanashi');
+      ok(!!KV && KV.last[0] === G.qs[0].storyText && el('story-box').style.display === 'block' && el('story-text').offsetHeight === 0, 'K34 こえ おはなしは みせずに こえで よむ');
+      storyGo();
+      ok(!!KV && KV.last[0] === CM.questionText(G.qs[0]), 'K34 こえ きいたよ の あと もんだいぶんを よむ');
+      ok(!!KV && KV.miss.length === 0, 'K34 こえ ひょうに ない ぶん 0（' + (KV ? KV.miss.slice(0, 3).join(' / ') : '') + '）');
+      /* K35 同じ 型を つづけて えらばない（しげ指示 12/19・まぜまぜは いつでも） */
+      renderHome(); show('home');
+      rest = el('genre-list').querySelector('[data-g="ohanashi"]');
+      ok(!!rest && rest.getAttribute('data-rest') === '1' && el('genre-list').querySelectorAll('[data-rest]').length === 1, 'K35 さっきの かただけ えらべない しるし');
+      g0 = G; startRound('ohanashi'); ok(G === g0, 'K35 おなじ かたを つづけて はじめない');
+      startRound('mix'); ok(G.gid === 'mix', 'K35 まぜまぜは いつでも');
+      startRound('kazoe'); ok(G.gid === 'kazoe' && S.lastGenre === 'kazoe', 'K35 ほかの かたは えらべる');
+      if (KV) { KV.hush(); KV.hideBand(); }
+      S.lastGenre = '';
+      lines.push('K34 こえ よんだ かいすう ' + (KV ? KV.calls : 0) + '・ひょうの ぶん ' + (KV ? Object.keys(KV.MAP).length : 0));
+      lines.push('K35 おなじ かたは つづけて えらべない（まぜまぜは いつでも）');
+    })();
     renderHome(); show('home');
     S.g.kagami.level = 1; startRound('kagami');
     all = doc.getElementsByTagName('button');

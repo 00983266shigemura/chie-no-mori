@@ -273,6 +273,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
   .gbtn .lv{display:block; height:16px; margin-top:4px; line-height:0;}
   .gbtn .lv i{display:inline-block; width:12px; height:12px; margin:2px 3px; border-radius:50%; border:2px solid var(--shiro); background:var(--clear);}
   .gbtn .lv i.on{background:var(--shiro);}
+  .gbtn.g-rest{opacity:0.45;} .gbtn.g-rest .lv{height:auto; line-height:1.2; font-size:0.75rem;}
   .g-ten{background:var(--g-ten);} .g-kagami{background:var(--g-kagami);} .g-kazoe{background:var(--g-kazoe);} .g-shiso{background:var(--g-shiso);}
   .g-tonneru{background:var(--g-tonneru);} .g-onaji{background:var(--g-onaji);} .g-kasane{background:var(--g-kasane);} .g-kisetsu{background:var(--g-kisetsu);}
   .g-kotoba{background:var(--g-kotoba);} .g-ohanashi{background:var(--g-ohanashi);} .g-mix{background:var(--g-mix);}
@@ -401,16 +402,16 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
   <div class="qbar">
     <button id="play-back" class="sub small" data-ic="back">やめる</button>
     <span id="play-dots"></span><span id="play-genre"></span><span id="play-no"></span>
-    <button id="say-btn" class="small" data-ic="sound">よむ</button>
+    <button id="say-btn" class="small" data-ic="sound">もういちど きく</button>
     <div id="tbar" class="tbar" style="display:none"><div id="tbar-fill" class="tbar-fill"></div><span id="tbar-txt" class="tbar-txt"></span></div>
   </div>
   <div id="story-box" class="story" style="display:none">
-    <div class="story-head">おはなしを よく きいてね（おとなのひとが よんでも いいよ）</div>
-    <div id="story-text" class="story-text"></div>
-    <div><button id="story-say" class="sub small" data-ic="sound">もういちど よむ</button> <button id="story-go" class="go" data-ic="next">きいたよ！ もんだいへ</button></div>
+    <div class="story-head">おはなしを よく きいてね</div>
+    <div id="story-text" class="story-text" style="display:none"></div>
+    <div><button id="story-say" class="sub small" data-ic="sound">もういちど きく</button> <button id="story-go" class="go" data-ic="next">きいたよ！ もんだいへ</button></div>
   </div>
   <div class="qbox" id="q-box">
-    <div id="q-text" class="qtext"></div>
+    <div id="q-text" class="qtext" style="display:none"></div>
     <div id="q-stem-wrap" class="qstem"><canvas id="q-stem" width="270" height="270"></canvas><div id="q-stem-html" class="stem-html" style="display:none"></div></div>
   </div>
   <div id="choices" class="choices"></div>
@@ -471,7 +472,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
       <select id="grown-per"><option value="5">5もん</option><option value="10">10もん</option></select>
     </label>
     <label>おと <select id="grown-snd"><option value="on">あり</option><option value="off">なし</option></select></label>
-    <label>もんだいの よみあげ <select id="grown-voice"><option value="on">あり</option><option value="off">なし</option></select></label>
+    <label>もんだいの こえ <select id="grown-voice"><option value="on">アプリの こえ（きいて まる と おなじ）</option><option value="off">おとなが よむ（画面の 下に 文が でる）</option></select></label>
     <p class="note">おとが 出ないときは、iPad の 音量と 消音（ミュート）を 確かめてください（横の消音スイッチ・コントロールセンターのベルの印）。</p>
     <p><button id="grown-snd-test" class="small">音のためし</button> <span id="grown-snd-res" class="note"></span></p>
     <p><button id="grown-save" class="small">ほぞんして もどる</button> <button id="grown-zukan-all" class="sub small">ずかんの絵を全部見る（親用）</button></p>
@@ -687,6 +688,508 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
 
   global.KU = KU;
 })(window);
+</script>
+<script>
+/* KVOICE 1 = 息子向けアプリ 共通の こえ（きいて まる の こえ＝VOICEVOX もち子さん・0.8倍・この Mac の 中で 作った 録音）
+   正本＝vault 30_generated/governance/cc_harness/kid_app/voice_kit/kvoice.js。各アプリは src/ へ そのまま 写す（check_all が md5 を 照合）。
+   しくみ＝きいて まる の KM.voice を 写した もの（A: audio 要素 → A2: XHR＋WebAudio へ 1回だけ 切りかえ → だめなら おとなの 帯）。
+   文 → ファイル の 表 KV.MAP は 組み立てが src/voice_map.js から 埋め込む（make_voice.py が 作る）。
+   使い方＝KV.attach(snd)＝アプリの snd（ctx・on・voice を 持つ）に say(文 または 文の 配列, おわり)・hush() を 付ける。ES5 だけ。 */
+(function (global) {
+  'use strict';
+  var KV = global.KV || {};
+  global.KV = KV;
+  KV.VERSION = 1;
+  KV.MAP = KV.MAP || {};
+  KV.miss = [];          /* 表に 無かった 文（自己点検が 0件を 見る） */
+  KV.calls = 0;          /* say が 呼ばれた 回数（自己点検用） */
+  KV.last = [];          /* さいごに 読もうと した 文（自己点検用） */
+  var snd = null;
+  var v = { el: null, busy: null, a2s: [], unlocked: false, stat: 'まだ', lastErr: '', a2calls: 0, seq: 0 };
+  KV.v = v;
+
+  function audioClass() { return global.AudioContext || global.webkitAudioContext || null; }
+  function silentWav() {
+    var n = 2000, len = n * 2, h, i;
+    function u32(x) { return String.fromCharCode(x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >> 24) & 255); }
+    function u16(x) { return String.fromCharCode(x & 255, (x >> 8) & 255); }
+    h = 'RIFF' + u32(36 + len) + 'WAVE' + 'fmt ' + u32(16) + u16(1) + u16(1) + u32(8000) + u32(16000) + u16(2) + u16(16) + 'data' + u32(len);
+    for (i = 0; i < len; i++) { h += String.fromCharCode(0); }
+    return 'data:audio/wav;base64,' + global.btoa(h);
+  }
+  function wake(ctx) {
+    var p;
+    try {
+      if (ctx && ctx.state && ctx.state !== 'running' && ctx.resume) {
+        p = ctx.resume();
+        if (p && typeof p.then === 'function') { p.then(function () {}, function () {}); }
+      }
+    } catch (e) { /* 鳴らなくても つかえる */ }
+  }
+  /* 文を 表の 鍵に そろえる（前後の 空白を 取る・空白の 続きを 1つに） */
+  function norm(t) { return String(t == null ? '' : t).replace(/[\s\u3000]+/g, ' ').replace(/^ | $/g, ''); }
+  KV.norm = norm;
+  KV.file = function (t) { var k = norm(t); return Object.prototype.hasOwnProperty.call(KV.MAP, k) ? KV.MAP[k] : null; };
+  KV.has = function (t) { return KV.file(t) !== null; };
+
+  /* ---------- おとなの 帯（こえが 鳴らせない ときだけ 文を 出す＝子の 画面には 問題文を 出さない） ---------- */
+  function band() {
+    var d = global.document, b;
+    if (!d || !d.body) { return null; }
+    b = d.getElementById('kv-band');
+    if (!b) {
+      b = d.createElement('div'); b.id = 'kv-band';
+      b.setAttribute('style', 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:9000;background:#fff8e1;color:#333;border-top:2px solid #E69F00;' +
+        'font-size:15px;line-height:1.4;padding:6px 84px 6px 10px;font-weight:normal;');
+      b.innerHTML = '<span id="kv-band-t"></span><span id="kv-band-x" style="position:absolute;right:8px;top:4px;padding:2px 10px;border:1px solid #999;border-radius:4px;background:#fff;">とじる</span>';
+      d.body.appendChild(b);
+      d.getElementById('kv-band-x').onclick = function () { b.style.display = 'none'; };
+    }
+    return b;
+  }
+  KV.showBand = function (texts) {
+    var b = band(), t;
+    if (!b) { return; }
+    t = global.document.getElementById('kv-band-t');
+    t.textContent = 'おとなの ひとへ（よんで あげてください）: ' + texts.join(' ');
+    b.style.display = 'block';
+  };
+  KV.hideBand = function () { var b = global.document && global.document.getElementById('kv-band'); if (b) { b.style.display = 'none'; } };
+
+  /* ---------- 鳴らす しくみ（きいて まる の KM.voice と 同じ） ---------- */
+  function stopWatch(w) { if (w.t) { global.clearTimeout(w.t); w.t = null; } }
+  function stopA2All() {
+    var i;
+    for (i = 0; i < v.a2s.length; i++) { try { if (v.a2s[i] && v.a2s[i].stop) { v.a2s[i].stop(0); } } catch (e) { /* なくても */ } }
+    v.a2s = [];
+  }
+  function quiet() {
+    try { if (v.el) { v.el.onended = null; v.el.onerror = null; v.el.onplaying = null; v.el.ontimeupdate = null; v.el.pause(); } } catch (e) { /* なくても */ }
+  }
+  KV.unlock = function () {
+    var p;
+    try {
+      if (!v.el && global.Audio) { v.el = new global.Audio(); v.el.preload = 'auto'; }
+      if (v.el && !v.unlocked && !v.busy) {
+        v.el.src = silentWav();
+        p = v.el.play();
+        if (p && typeof p.then === 'function') { p.then(function () { v.unlocked = true; }, function () {}); } else { v.unlocked = true; }
+      }
+    } catch (e) { v.lastErr = String(e); }
+  };
+  KV.stop = function () {
+    try { if (v.busy) { stopWatch(v.busy); v.busy.dead = true; v.busy = null; } } catch (e0) { /* なくても */ }
+    quiet(); stopA2All();
+  };
+  function play1(src, onEnd, onFail) {
+    var w = { dead: false, t: null, started: false, a2: false }, el = v.el, p, finished = false;
+    function done(ok, why) {
+      if (w.dead || finished) { return; }
+      finished = true; stopWatch(w); if (v.busy === w) { v.busy = null; }
+      if (ok) { v.stat = 'なった ' + src; if (onEnd) { onEnd(); } } else { v.lastErr = why; v.stat = 'ならせない ' + why; if (onFail) { onFail(why); } }
+    }
+    function toA2() { if (w.dead || w.a2) { return; } w.a2 = true; playA2(src, w, done); }
+    KV.stop();
+    v.busy = w;
+    if (!el) { toA2(); return; }
+    try {
+      el.onended = function () { done(true); };
+      el.onerror = function () { toA2(); };
+      el.onplaying = function () { w.started = true; stopWatch(w); };
+      el.ontimeupdate = function () { if (el.currentTime > 0) { w.started = true; stopWatch(w); } };
+      el.src = src;
+      try { el.load(); } catch (e1) { /* なくても */ }
+      p = el.play();
+      if (p && typeof p.then === 'function') { p.then(function () {}, function () { if (!w.started) { toA2(); } }); }
+      w.t = global.setTimeout(function () { if (!w.started && !w.dead && !(el.currentTime > 0)) { toA2(); } }, 2500);
+    } catch (e) { toA2(); }
+  }
+  function playA2(src, w, done) {
+    var AC = audioClass(), x, ctx;
+    if (w.dead) { return; }
+    v.a2calls++;
+    stopWatch(w); quiet();
+    try {
+      if (!AC || !global.XMLHttpRequest) { done(false, 'A2 なし'); return; }
+      ctx = (snd && snd.ctx) || new AC(); if (snd) { snd.ctx = ctx; } wake(ctx);
+      x = new global.XMLHttpRequest();
+      x.open('GET', src, true); x.responseType = 'arraybuffer';
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4 || w.dead) { return; }
+        if (x.status !== 200 && x.status !== 0) { done(false, 'A2 よめない ' + x.status); return; }
+        try {
+          ctx.decodeAudioData(x.response, function (buf) {
+            var s;
+            if (w.dead) { return; }
+            try {
+              s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+              s.onended = function () { done(true); };
+              v.a2s.push(s);
+              if (s.start) { s.start(0); } else { s.noteOn(0); }
+              w.started = true;
+              w.t = global.setTimeout(function () { if (!w.dead) { done(true); } }, buf.duration * 1000 + 300);
+            } catch (e2) { done(false, 'A2 ' + e2); }
+          }, function () { done(false, 'A2 ほどけない'); });
+        } catch (e3) { done(false, 'A2 ' + e3); }
+      };
+      x.send(null);
+    } catch (e) { done(false, 'A2 ' + e); }
+  }
+
+  /* say(文 または 文の配列, おわり)＝順に 読む。表に 無い 文・鳴らせない ときは 帯に 出す。
+     音か こえが「なし」（snd.on=false か snd.voice=false）のときは おとなが 読む＝帯に 文を 出す（きいて まる の「おとなが よむ」と 同じ） */
+  KV.say = function (texts, onEnd) {
+    var list = [], i, k, my;
+    if (Object.prototype.toString.call(texts) !== '[object Array]') { texts = [texts]; }
+    for (i = 0; i < texts.length; i++) { k = norm(texts[i]); if (k) { list.push(k); } }
+    KV.calls++; KV.last = list.slice(0);
+    for (i = 0; i < list.length; i++) { if (!KV.has(list[i])) { KV.miss.push(list[i]); } }
+    KV.stop(); KV.hideBand();
+    v.seq++; my = v.seq;
+    if (snd && (!snd.on || snd.voice === false)) { if (list.length) { KV.showBand(list); } if (onEnd) { onEnd(); } return false; }
+    if (snd && snd.ctx) { wake(snd.ctx); }
+    (function next(j) {
+      var f;
+      if (my !== v.seq) { return; }
+      if (j >= list.length) { if (onEnd) { onEnd(); } return; }
+      f = KV.file(list[j]);
+      if (!f) { KV.showBand(list.slice(j)); if (onEnd) { onEnd(); } return; }
+      play1(f, function () { next(j + 1); }, function () { KV.showBand(list.slice(j)); if (onEnd) { onEnd(); } });
+    })(0);
+    return true;
+  };
+  KV.hush = function () { v.seq++; KV.stop(); };
+
+  /* アプリの snd に つなぐ＝snd.say / snd.hush を この こえに 置きかえる。タッチで 起こす */
+  KV.attach = function (s) {
+    var d = global.document;
+    snd = s;
+    s.say = function (t, onEnd) { return KV.say(t, onEnd); };
+    s.hush = function () { KV.hush(); };
+    try {
+      if (d && d.addEventListener) {
+        d.addEventListener('touchend', KV.unlock, false);
+        d.addEventListener('click', KV.unlock, false);
+      }
+    } catch (e) { /* なくても */ }
+    return s;
+  };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
+/* KVOICE の 表（文 → こえの ファイル）。make_voice.py が 作る・手で 直さない。文 309 */
+window.KV = window.KV || {};
+window.KV.MAP = {
+"「あ」で はじまる ものは どれ？": "a/v_e3f3bc0aae.m4a",
+"「あさがお」は、おとが いくつ？": "a/v_ceed0a6ffe.m4a",
+"「い」で おわる ものは どれ？": "a/v_f09100d986.m4a",
+"「い」で はじまる ものは どれ？": "a/v_3c58840273.m4a",
+"「いす」は、おとが いくつ？": "a/v_e2e1db8441.m4a",
+"「いちご」は、おとが いくつ？": "a/v_323ed21bc6.m4a",
+"「いぬ」は、おとが いくつ？": "a/v_876ca9145a.m4a",
+"「う」で おわる ものは どれ？": "a/v_2b6a807d99.m4a",
+"「う」で はじまる ものは どれ？": "a/v_b4bbdc7c20.m4a",
+"「うちわ」は、おとが いくつ？": "a/v_41a8726373.m4a",
+"「うなぎ」は、おとが いくつ？": "a/v_e5df9fbf2d.m4a",
+"「え」で おわる ものは どれ？": "a/v_bc19a765d7.m4a",
+"「え」で はじまる ものは どれ？": "a/v_9a5d9084b7.m4a",
+"「えんぴつ」は、おとが いくつ？": "a/v_8de17deba1.m4a",
+"「お」で おわる ものは どれ？": "a/v_bf44023c60.m4a",
+"「お」で はじまる ものは どれ？": "a/v_bb20a58780.m4a",
+"「おつきみ」は、おとが いくつ？": "a/v_c168a86fbe.m4a",
+"「か」で おわる ものは どれ？": "a/v_1a3c558967.m4a",
+"「か」で はじまる ものは どれ？": "a/v_1f1204bd18.m4a",
+"「かえる」は、おとが いくつ？": "a/v_9457ce464a.m4a",
+"「かがみもち」は、おとが いくつ？": "a/v_ea1cd42c70.m4a",
+"「かき」は、おとが いくつ？": "a/v_d2b7b5f826.m4a",
+"「かきごおり」は、おとが いくつ？": "a/v_a4a0451c91.m4a",
+"「かさ」は、おとが いくつ？": "a/v_de631cde47.m4a",
+"「かぶとむし」は、おとが いくつ？": "a/v_ec319a9bca.m4a",
+"「かまきり」は、おとが いくつ？": "a/v_adbc9327ab.m4a",
+"「かめ」は、おとが いくつ？": "a/v_c7600344cd.m4a",
+"「からす」は、おとが いくつ？": "a/v_216ba9d35d.m4a",
+"「き」で おわる ものは どれ？": "a/v_5361f03f3f.m4a",
+"「き」で はじまる ものは どれ？": "a/v_7abce6c83f.m4a",
+"「き」は、おとが いくつ？": "a/v_a304fe9aa6.m4a",
+"「ぎ」で おわる ものは どれ？": "a/v_188bf59be4.m4a",
+"「く」で はじまる ものは どれ？": "a/v_c9ba7d6d50.m4a",
+"「くつ」は、おとが いくつ？": "a/v_701cbb7f45.m4a",
+"「くま」は、おとが いくつ？": "a/v_b3c763384c.m4a",
+"「くり」は、おとが いくつ？": "a/v_59a0ab4e25.m4a",
+"「くるま」は、おとが いくつ？": "a/v_15629596e0.m4a",
+"「げ」で おわる ものは どれ？": "a/v_521e0cdfce.m4a",
+"「こ」で おわる ものは どれ？": "a/v_86fcaa77e4.m4a",
+"「こ」で はじまる ものは どれ？": "a/v_9d0b9c12dd.m4a",
+"「こいのぼり」は、おとが いくつ？": "a/v_80472ae02f.m4a",
+"「こすもす」は、おとが いくつ？": "a/v_41f69d68d2.m4a",
+"「ご」で おわる ものは どれ？": "a/v_e36debaa02.m4a",
+"「ご」で はじまる ものは どれ？": "a/v_858efc6298.m4a",
+"「ごりら」は、おとが いくつ？": "a/v_c48bd31b52.m4a",
+"「さ」で おわる ものは どれ？": "a/v_a71fd4a36d.m4a",
+"「さ」で はじまる ものは どれ？": "a/v_ca9f77e275.m4a",
+"「さくら」は、おとが いくつ？": "a/v_1d395beb00.m4a",
+"「さる」は、おとが いくつ？": "a/v_3a7de02a77.m4a",
+"「し」で おわる ものは どれ？": "a/v_b09b648b97.m4a",
+"「じ」で おわる ものは どれ？": "a/v_56f24bdfe7.m4a",
+"「じ」で はじまる ものは どれ？": "a/v_7b5e591421.m4a",
+"「す」で おわる ものは どれ？": "a/v_c689b6e492.m4a",
+"「す」で はじまる ものは どれ？": "a/v_7b10a12b33.m4a",
+"「すいか」は、おとが いくつ？": "a/v_f698b5f57d.m4a",
+"「すずめ」は、おとが いくつ？": "a/v_06df4b00ce.m4a",
+"「せ」で はじまる ものは どれ？": "a/v_4dfeaae483.m4a",
+"「せつぶん」は、おとが いくつ？": "a/v_f8de4ecc89.m4a",
+"「せみ」は、おとが いくつ？": "a/v_f6665f5456.m4a",
+"「ぞ」で はじまる ものは どれ？": "a/v_3bc7cf3b01.m4a",
+"「ぞう」は、おとが いくつ？": "a/v_b707c1176d.m4a",
+"「た」で おわる ものは どれ？": "a/v_0b0b60a1d2.m4a",
+"「た」で はじまる ものは どれ？": "a/v_f44286d7b8.m4a",
+"「たい」は、おとが いくつ？": "a/v_26c3e7dbf2.m4a",
+"「たなばた」は、おとが いくつ？": "a/v_a97bb9aff2.m4a",
+"「たんぽぽ」は、おとが いくつ？": "a/v_9152e7adbd.m4a",
+"「だ」で おわる ものは どれ？": "a/v_590959f62d.m4a",
+"「だ」で はじまる ものは どれ？": "a/v_f0ce45a9b0.m4a",
+"「だいこん」は、おとが いくつ？": "a/v_3108809847.m4a",
+"「ち」で おわる ものは どれ？": "a/v_0e690270fa.m4a",
+"「つ」で おわる ものは どれ？": "a/v_faef23d061.m4a",
+"「つ」で はじまる ものは どれ？": "a/v_99007c332f.m4a",
+"「つくえ」は、おとが いくつ？": "a/v_ec68ac5a20.m4a",
+"「つばき」は、おとが いくつ？": "a/v_e598a901e7.m4a",
+"「つみき」は、おとが いくつ？": "a/v_d9d3dd8688.m4a",
+"「て」で はじまる ものは どれ？": "a/v_883fbecd48.m4a",
+"「てれび」は、おとが いくつ？": "a/v_b0d06a5c69.m4a",
+"「てんとうむし」は、おとが いくつ？": "a/v_5e31b7f492.m4a",
+"「で」で はじまる ものは どれ？": "a/v_80fa835be2.m4a",
+"「と」で おわる ものは どれ？": "a/v_b0226d215d.m4a",
+"「と」で はじまる ものは どれ？": "a/v_a738d84a0e.m4a",
+"「とかげ」は、おとが いくつ？": "a/v_efd4f5f0a4.m4a",
+"「とけい」は、おとが いくつ？": "a/v_a8ca4b870d.m4a",
+"「とんぼ」は、おとが いくつ？": "a/v_1c7407703f.m4a",
+"「な」で おわる ものは どれ？": "a/v_c37945be5f.m4a",
+"「ぬ」で おわる ものは どれ？": "a/v_c44a0d127c.m4a",
+"「ね」で はじまる ものは どれ？": "a/v_b183dedc8d.m4a",
+"「ねこ」は、おとが いくつ？": "a/v_e9becfa312.m4a",
+"「ねずみ」は、おとが いくつ？": "a/v_392ed102bb.m4a",
+"「は」で はじまる ものは どれ？": "a/v_f08455bd9a.m4a",
+"「はさみ」は、おとが いくつ？": "a/v_31393aab7b.m4a",
+"「はと」は、おとが いくつ？": "a/v_09d092e387.m4a",
+"「はな」は、おとが いくつ？": "a/v_aaa8d0775c.m4a",
+"「ば」で はじまる ものは どれ？": "a/v_3a8cdfcbe1.m4a",
+"「ばす」は、おとが いくつ？": "a/v_1ad8536793.m4a",
+"「ばなな」は、おとが いくつ？": "a/v_68caa738c9.m4a",
+"「ぱ」で おわる ものは どれ？": "a/v_ee51ac8289.m4a",
+"「ぱ」で はじまる ものは どれ？": "a/v_2fa5ea4ddf.m4a",
+"「ぱんだ」は、おとが いくつ？": "a/v_dec3b07caf.m4a",
+"「ひ」で はじまる ものは どれ？": "a/v_b8b394c4a3.m4a",
+"「ひまわり」は、おとが いくつ？": "a/v_fe9c1c2a0d.m4a",
+"「び」で おわる ものは どれ？": "a/v_10901fa04c.m4a",
+"「ほ」で はじまる ものは どれ？": "a/v_ff7d56b4c1.m4a",
+"「ほん」は、おとが いくつ？": "a/v_8864c40b5c.m4a",
+"「ぼ」で おわる ものは どれ？": "a/v_fbf9edfb6b.m4a",
+"「ぼ」で はじまる ものは どれ？": "a/v_dfa4fd5ad7.m4a",
+"「ぼうし」は、おとが いくつ？": "a/v_6c43b62885.m4a",
+"「ぽ」で おわる ものは どれ？": "a/v_2999494740.m4a",
+"「ま」で おわる ものは どれ？": "a/v_d2fdf09748.m4a",
+"「み」で おわる ものは どれ？": "a/v_b27bcdd8de.m4a",
+"「み」で はじまる ものは どれ？": "a/v_1e48cd5514.m4a",
+"「みかん」は、おとが いくつ？": "a/v_862957fe9f.m4a",
+"「め」で おわる ものは どれ？": "a/v_ba694a9f58.m4a",
+"「も」で はじまる ものは どれ？": "a/v_8d4b85d0c2.m4a",
+"「もみじ」は、おとが いくつ？": "a/v_e401ee26d1.m4a",
+"「ゆ」で はじまる ものは どれ？": "a/v_c5139dbfff.m4a",
+"「ゆきだるま」は、おとが いくつ？": "a/v_5fe80d1a57.m4a",
+"「ら」で おわる ものは どれ？": "a/v_2ddcefd938.m4a",
+"「ら」で はじまる ものは どれ？": "a/v_c3fc3b2321.m4a",
+"「り」で おわる ものは どれ？": "a/v_5178718892.m4a",
+"「り」で はじまる ものは どれ？": "a/v_3678184ec7.m4a",
+"「りんご」は、おとが いくつ？": "a/v_cf8465fe35.m4a",
+"「る」で おわる ものは どれ？": "a/v_2f4bc5b8a9.m4a",
+"「わ」で おわる ものは どれ？": "a/v_085f2d2652.m4a",
+"うえの かみを ぜんぶ かさねると、どの かたちに なる？": "a/v_53e621e9dd.m4a",
+"えきで みた いきものは どれ？": "a/v_aa31ccd34f.m4a",
+"おはなしの きせつと おなじ ものは どれ？": "a/v_5f5a381269.m4a",
+"おひるに たべた ものは どれ？": "a/v_3e98b697ca.m4a",
+"おやくそくの とおり トンネルを とおると、ボールは いくつに なる？": "a/v_0fc62d3c47.m4a",
+"かがみに うつすと、どの かたちに なる？": "a/v_da7e47eb46.m4a",
+"かばんに いれた ものは どれ？": "a/v_91f12bf7db.m4a",
+"きょうは けんくん が くるま に のって、おばあちゃんの いえに いきます。えきで かまきり を みました。おひるに だいこん を たべました。": "a/v_baab284c9e.m4a",
+"きょうは けんくん が くるま に のって、おばあちゃんの いえに いきます。えきで からす を みました。おひるに いちご を たべました。": "a/v_4e035f1317.m4a",
+"きょうは けんくん が くるま に のって、おばあちゃんの いえに いきます。えきで ぱんだ を みました。おひるに すいか を たべました。": "a/v_cacc401255.m4a",
+"きょうは けんくん が くるま に のって、おばあちゃんの いえに いきます。かばんに はさみ と ぼうし を いれました。らっぱ は いれませんでした。えきで からす を みました。おひるに ばなな を たべました。おばあちゃんの いえには こいのぼり が ありました。": "a/v_353d9aef63.m4a",
+"きょうは けんくん が くるま に のって、おばあちゃんの いえに いきます。かばんに ぼうし と かさ を いれました。えきで かえる を みました。おひるに かきごおり を たべました。": "a/v_e4b9b45683.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで かめ を みました。おひるに いちご を たべました。": "a/v_786a42e9ba.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで からす を みました。おひるに ばなな を たべました。": "a/v_573317e56b.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに くつ と らっぱ を いれました。ほん は いれませんでした。えきで たい を みました。おひるに ばなな を たべました。おばあちゃんの いえには せつぶん が ありました。": "a/v_512133e1b6.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに ぼうし と うちわ を いれました。えんぴつ は いれませんでした。えきで たい を みました。おひるに ばなな を たべました。おばあちゃんの いえには あさがお が ありました。": "a/v_a660b858d7.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに ぼうし と らっぱ を いれました。ほん は いれませんでした。えきで かまきり を みました。おひるに いちご を たべました。おばあちゃんの いえには さくら が ありました。": "a/v_a1d5ce2e44.m4a",
+"きょうは けんくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と うちわ を いれました。かさ は いれませんでした。えきで いぬ を みました。おひるに みかん を たべました。おばあちゃんの いえには もみじ が ありました。": "a/v_d26fb06872.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで ぱんだ を みました。おひるに かきごおり を たべました。": "a/v_23a7ee7c84.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と とけい を いれました。えきで かまきり を みました。おひるに かきごおり を たべました。": "a/v_b3661a9c7e.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と はさみ を いれました。えきで かえる を みました。おひるに かき を たべました。": "a/v_58c3b04b2d.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と ぼうし を いれました。つみき は いれませんでした。えきで ぱんだ を みました。おひるに かき を たべました。おばあちゃんの いえには たんぽぽ が ありました。": "a/v_a6b8ac7f03.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに はさみ と つみき を いれました。えきで かぶとむし を みました。おひるに くり を たべました。": "a/v_d27fa4b38e.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と うちわ を いれました。えきで さる を みました。おひるに ばなな を たべました。": "a/v_f2bcc555cc.m4a",
+"きょうは けんくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と はさみ を いれました。ほん は いれませんでした。えきで くま を みました。おひるに りんご を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_0bb48b30bb.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。えきで せみ を みました。おひるに りんご を たべました。": "a/v_c06e33cff8.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。えきで てんとうむし を みました。おひるに かきごおり を たべました。": "a/v_d599918487.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。えきで はと を みました。おひるに りんご を たべました。": "a/v_cae83c128e.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。かばんに くつ と つみき を いれました。えきで さる を みました。おひるに いちご を たべました。": "a/v_9416dd7254.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。かばんに はさみ と ほん を いれました。えきで ぱんだ を みました。おひるに かき を たべました。": "a/v_62d4b58fe8.m4a",
+"きょうは けんくん が ばす に のって、おばあちゃんの いえに いきます。かばんに ぼうし と とけい を いれました。えきで すずめ を みました。おひるに だいこん を たべました。": "a/v_36ed46e0c5.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。えきで ごりら を みました。おひるに いちご を たべました。": "a/v_5de2d3db3d.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。えきで とんぼ を みました。おひるに くり を たべました。": "a/v_6e332a7d0c.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と とけい を いれました。えきで かめ を みました。おひるに すいか を たべました。": "a/v_b785939f33.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と とけい を いれました。えきで ねこ を みました。おひるに いちご を たべました。": "a/v_812943bb12.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と ぼうし を いれました。くつ は いれませんでした。えきで かまきり を みました。おひるに くり を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_bf78a3d728.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに とけい と くつ を いれました。かさ は いれませんでした。えきで とんぼ を みました。おひるに ばなな を たべました。おばあちゃんの いえには たなばた が ありました。": "a/v_37f0d52e5b.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに とけい と はさみ を いれました。かさ は いれませんでした。えきで さる を みました。おひるに みかん を たべました。おばあちゃんの いえには せつぶん が ありました。": "a/v_377055c99b.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに はさみ と かさ を いれました。くつ は いれませんでした。えきで からす を みました。おひるに すいか を たべました。おばあちゃんの いえには たなばた が ありました。": "a/v_93b5b2520d.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに ぼうし と えんぴつ を いれました。えきで ごりら を みました。おひるに ばなな を たべました。": "a/v_85b2cbaae7.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに ぼうし と くつ を いれました。つみき は いれませんでした。えきで すずめ を みました。おひるに りんご を たべました。おばあちゃんの いえには さくら が ありました。": "a/v_e1e8788b0f.m4a",
+"きょうは たろうくん が くるま に のって、おばあちゃんの いえに いきます。かばんに ぼうし と ほん を いれました。えきで はと を みました。おひるに ばなな を たべました。": "a/v_397303fdb4.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と らっぱ を いれました。えんぴつ は いれませんでした。えきで くま を みました。おひるに いちご を たべました。おばあちゃんの いえには たんぽぽ が ありました。": "a/v_31f4208a90.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに とけい と ぼうし を いれました。えきで くま を みました。おひるに りんご を たべました。": "a/v_b6c1a667c3.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに とけい と らっぱ を いれました。えきで ぱんだ を みました。おひるに すいか を たべました。": "a/v_7f439cdb49.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに はさみ と つみき を いれました。えんぴつ は いれませんでした。えきで てんとうむし を みました。おひるに かき を たべました。おばあちゃんの いえには くりすますつりー が ありました。": "a/v_dc42615d50.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに ほん と くつ を いれました。えきで たい を みました。おひるに かき を たべました。": "a/v_6a71446964.m4a",
+"きょうは たろうくん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と はさみ を いれました。えきで ごりら を みました。おひるに ばなな を たべました。": "a/v_3aa1276285.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで かぶとむし を みました。おひるに ばなな を たべました。": "a/v_3f386b896b.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで さる を みました。おひるに りんご を たべました。": "a/v_7ecbf4ffa3.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで はと を みました。おひるに くり を たべました。": "a/v_ae02d82ac3.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに うちわ と えんぴつ を いれました。えきで すずめ を みました。おひるに くり を たべました。": "a/v_55acc9a6db.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と うちわ を いれました。えきで ねこ を みました。おひるに かきごおり を たべました。": "a/v_9bd11f233f.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と とけい を いれました。らっぱ は いれませんでした。えきで とかげ を みました。おひるに りんご を たべました。おばあちゃんの いえには こいのぼり が ありました。": "a/v_2c106e08b5.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と うちわ を いれました。えんぴつ は いれませんでした。えきで ねこ を みました。おひるに りんご を たべました。おばあちゃんの いえには かがみもち が ありました。": "a/v_04be7bbd0b.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに つみき と かさ を いれました。とけい は いれませんでした。えきで ごりら を みました。おひるに くり を たべました。おばあちゃんの いえには おつきみ が ありました。": "a/v_96d692aaeb.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに ぼうし と ほん を いれました。くつ は いれませんでした。えきで ねずみ を みました。おひるに すいか を たべました。おばあちゃんの いえには もみじ が ありました。": "a/v_2fad176f8d.m4a",
+"きょうは たろうくん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と かさ を いれました。くつ は いれませんでした。えきで ごりら を みました。おひるに いちご を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_c868baaa48.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。えきで うなぎ を みました。おひるに みかん を たべました。": "a/v_aed2711a35.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。えきで ぞう を みました。おひるに くり を たべました。": "a/v_2a5aa02eb7.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と はさみ を いれました。らっぱ は いれませんでした。えきで きんぎょ を みました。おひるに かき を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_8898c31462.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに かさ と はさみ を いれました。ぼうし は いれませんでした。えきで ごりら を みました。おひるに ばなな を たべました。おばあちゃんの いえには さくら が ありました。": "a/v_f15a147eb2.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに くつ と らっぱ を いれました。えきで とかげ を みました。おひるに だいこん を たべました。": "a/v_a0f7756261.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに はさみ と とけい を いれました。えんぴつ は いれませんでした。えきで ねずみ を みました。おひるに いちご を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_119ee63971.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに はさみ と ほん を いれました。えきで いぬ を みました。おひるに ばなな を たべました。": "a/v_2590eae53e.m4a",
+"きょうは たろうくん が ばす に のって、おばあちゃんの いえに いきます。かばんに らっぱ と はさみ を いれました。うちわ は いれませんでした。えきで てんとうむし を みました。おひるに かきごおり を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_2bc3dcc0f3.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで いぬ を みました。おひるに かきごおり を たべました。": "a/v_76958a7e5f.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで くま を みました。おひるに りんご を たべました。": "a/v_918cd1148c.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで ごりら を みました。おひるに かき を たべました。": "a/v_6aed7dea63.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで とかげ を みました。おひるに ばなな を たべました。": "a/v_4083a27a7f.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに かさ と えんぴつ を いれました。えきで ぱんだ を みました。おひるに くり を たべました。": "a/v_26ed07393b.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに くつ と ほん を いれました。えきで かめ を みました。おひるに いちご を たべました。": "a/v_f57d9e735d.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに はさみ と らっぱ を いれました。えきで はと を みました。おひるに いちご を たべました。": "a/v_f371d3dd29.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに ほん と はさみ を いれました。ぼうし は いれませんでした。えきで せみ を みました。おひるに くり を たべました。おばあちゃんの いえには もみじ が ありました。": "a/v_d90bce839c.m4a",
+"きょうは はなちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに らっぱ と うちわ を いれました。えきで ごりら を みました。おひるに いちご を たべました。": "a/v_96004ba562.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで かまきり を みました。おひるに かき を たべました。": "a/v_ae89fd293c.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで くま を みました。おひるに かき を たべました。": "a/v_da0f53d681.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで すずめ を みました。おひるに くり を たべました。": "a/v_a367769193.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで ねこ を みました。おひるに りんご を たべました。": "a/v_52bd2c59e2.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と はさみ を いれました。つみき は いれませんでした。えきで ねずみ を みました。おひるに みかん を たべました。おばあちゃんの いえには こすもす が ありました。": "a/v_1e070a6011.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに はさみ と とけい を いれました。えきで ぞう を みました。おひるに かきごおり を たべました。": "a/v_b8b9e0f517.m4a",
+"きょうは はなちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに ほん と はさみ を いれました。かさ は いれませんでした。えきで とかげ を みました。おひるに すいか を たべました。おばあちゃんの いえには もみじ が ありました。": "a/v_9efaa11056.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで かえる を みました。おひるに かき を たべました。": "a/v_7ab352de9a.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで かえる を みました。おひるに りんご を たべました。": "a/v_3b4dc55e99.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と つみき を いれました。とけい は いれませんでした。えきで ごりら を みました。おひるに かき を たべました。おばあちゃんの いえには たなばた が ありました。": "a/v_caf1866b0f.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と らっぱ を いれました。ぼうし は いれませんでした。えきで すずめ を みました。おひるに りんご を たべました。おばあちゃんの いえには たなばた が ありました。": "a/v_a9655ce904.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と えんぴつ を いれました。ほん は いれませんでした。えきで はと を みました。おひるに いちご を たべました。おばあちゃんの いえには こすもす が ありました。": "a/v_d035d7f4e1.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに くつ と うちわ を いれました。ぼうし は いれませんでした。えきで せみ を みました。おひるに すいか を たべました。おばあちゃんの いえには おつきみ が ありました。": "a/v_b0757287d9.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに くつ と えんぴつ を いれました。えきで うなぎ を みました。おひるに かきごおり を たべました。": "a/v_4c3495e074.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに くつ と はさみ を いれました。ぼうし は いれませんでした。えきで かえる を みました。おひるに ばなな を たべました。おばあちゃんの いえには ちゅーりっぷ が ありました。": "a/v_e35cd16e1d.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに はさみ と つみき を いれました。えんぴつ は いれませんでした。えきで ぞう を みました。おひるに みかん を たべました。おばあちゃんの いえには あさがお が ありました。": "a/v_bc29ec5933.m4a",
+"きょうは はなちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに ほん と ぼうし を いれました。えきで ぱんだ を みました。おひるに すいか を たべました。": "a/v_64edfdeca7.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。えきで かめ を みました。おひるに かき を たべました。": "a/v_9d8fe1bd3a.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。えきで ぱんだ を みました。おひるに かきごおり を たべました。": "a/v_03d93280d6.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに うちわ と えんぴつ を いれました。えきで とんぼ を みました。おひるに りんご を たべました。": "a/v_841313484f.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに くつ と うちわ を いれました。えきで くま を みました。おひるに みかん を たべました。": "a/v_227a6c12e4.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに くつ と つみき を いれました。えきで はと を みました。おひるに りんご を たべました。": "a/v_ce2ff8f2b7.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに はさみ と らっぱ を いれました。とけい は いれませんでした。えきで とんぼ を みました。おひるに くり を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_9bef144f68.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに ほん と かさ を いれました。らっぱ は いれませんでした。えきで ねこ を みました。おひるに かき を たべました。おばあちゃんの いえには つばき が ありました。": "a/v_3180fea8da.m4a",
+"きょうは はなちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに ぼうし と えんぴつ を いれました。くつ は いれませんでした。えきで ぞう を みました。おひるに くり を たべました。おばあちゃんの いえには ひまわり が ありました。": "a/v_2631cb0125.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで せみ を みました。おひるに いちご を たべました。": "a/v_574e4ba898.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。えきで ねこ を みました。おひるに みかん を たべました。": "a/v_2103ce49fb.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに くつ と かさ を いれました。えきで ねこ を みました。おひるに くり を たべました。": "a/v_ce0ad65b0d.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに くつ と ぼうし を いれました。はさみ は いれませんでした。えきで はと を みました。おひるに くり を たべました。おばあちゃんの いえには たんぽぽ が ありました。": "a/v_c439ba7564.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに つみき と ぼうし を いれました。えきで さる を みました。おひるに すいか を たべました。": "a/v_ae5ef98838.m4a",
+"きょうは ももちゃん が くるま に のって、おばあちゃんの いえに いきます。かばんに らっぱ と うちわ を いれました。とけい は いれませんでした。えきで かめ を みました。おひるに いちご を たべました。おばあちゃんの いえには かがみもち が ありました。": "a/v_197b6c2f5f.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで うなぎ を みました。おひるに いちご を たべました。": "a/v_6588ed1ae7.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで うなぎ を みました。おひるに かきごおり を たべました。": "a/v_6fdeb3adb1.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで かまきり を みました。おひるに くり を たべました。": "a/v_074f6262d8.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで きんぎょ を みました。おひるに だいこん を たべました。": "a/v_130050259b.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで ぞう を みました。おひるに くり を たべました。": "a/v_327f2ccd1f.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。えきで とかげ を みました。おひるに ばなな を たべました。": "a/v_8178b35849.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに うちわ と ほん を いれました。えきで はと を みました。おひるに みかん を たべました。": "a/v_e2d752a72f.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに えんぴつ と ぼうし を いれました。つみき は いれませんでした。えきで すずめ を みました。おひるに すいか を たべました。おばあちゃんの いえには せつぶん が ありました。": "a/v_1107a5bb69.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と うちわ を いれました。えきで とんぼ を みました。おひるに すいか を たべました。": "a/v_415e9e1e7b.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と うちわ を いれました。はさみ は いれませんでした。えきで とかげ を みました。おひるに すいか を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_f0ed3d28a1.m4a",
+"きょうは ももちゃん が じてんしゃ に のって、おばあちゃんの いえに いきます。かばんに らっぱ と ほん を いれました。えきで うなぎ を みました。おひるに かきごおり を たべました。": "a/v_56a3e68d2f.m4a",
+"きょうは ももちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。えきで せみ を みました。おひるに りんご を たべました。": "a/v_6903a8c7f2.m4a",
+"きょうは ももちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに かさ と ほん を いれました。えきで かえる を みました。おひるに かきごおり を たべました。": "a/v_c478ab8c08.m4a",
+"きょうは ももちゃん が でんしゃ に のって、おばあちゃんの いえに いきます。かばんに はさみ と えんぴつ を いれました。えきで かえる を みました。おひるに すいか を たべました。": "a/v_38ac948277.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。えきで かぶとむし を みました。おひるに りんご を たべました。": "a/v_fc10b65202.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。えきで はと を みました。おひるに だいこん を たべました。": "a/v_92e7228a63.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。えきで ぱんだ を みました。おひるに すいか を たべました。": "a/v_96a71ec52a.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに はさみ と うちわ を いれました。つみき は いれませんでした。えきで くま を みました。おひるに すいか を たべました。おばあちゃんの いえには ひなにんぎょう が ありました。": "a/v_95b4117b34.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに ほん と つみき を いれました。えきで てんとうむし を みました。おひるに ばなな を たべました。": "a/v_24d0320c7d.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに ぼうし と らっぱ を いれました。えきで かまきり を みました。おひるに りんご を たべました。": "a/v_6853686207.m4a",
+"きょうは ももちゃん が ばす に のって、おばあちゃんの いえに いきます。かばんに らっぱ と つみき を いれました。えきで うなぎ を みました。おひるに くり を たべました。": "a/v_cacc7610ff.m4a",
+"くろまる は いくつ ある？": "a/v_628af733f5.m4a",
+"けんくん が のった のりものは どれ？": "a/v_e8d2ca134e.m4a",
+"さんかく は いくつ ある？": "a/v_ad8199075c.m4a",
+"しかく は いくつ ある？": "a/v_d4d848c3e3.m4a",
+"しりとり。あさがお、おつきみ、つぎは どれ？": "a/v_23fbbcd8e7.m4a",
+"しりとり。いす、すいか、つぎは どれ？": "a/v_2a7c51839c.m4a",
+"しりとり。いちご、ごりら、つぎは どれ？": "a/v_f4ddb5a99e.m4a",
+"しりとり。えんぴつ、つばき、つぎは どれ？": "a/v_09b7605d68.m4a",
+"しりとり。えんぴつ、つみき、つぎは どれ？": "a/v_868f4e19c2.m4a",
+"しりとり。かき、き、つぎは どれ？": "a/v_7ba0346c11.m4a",
+"しりとり。かきごおり、りんご、つぎは どれ？": "a/v_09983badde.m4a",
+"しりとり。かさ、さくら、つぎは どれ？": "a/v_7ca002ffb7.m4a",
+"しりとり。かまきり、りんご、つぎは どれ？": "a/v_1c3a867252.m4a",
+"しりとり。からす、すいか、つぎは どれ？": "a/v_18e663fa9c.m4a",
+"しりとり。くつ、つくえ、つぎは どれ？": "a/v_cb4c057e45.m4a",
+"しりとり。くつ、つばき、つぎは どれ？": "a/v_5fe2432044.m4a",
+"しりとり。くつ、つみき、つぎは どれ？": "a/v_9b7a92ed2f.m4a",
+"しりとり。くり、りんご、つぎは どれ？": "a/v_1ca4e4821c.m4a",
+"しりとり。こいのぼり、りんご、つぎは どれ？": "a/v_bdd286797e.m4a",
+"しりとり。こすもす、すいか、つぎは どれ？": "a/v_b44697bd45.m4a",
+"しりとり。ごりら、らっぱ、つぎは どれ？": "a/v_f07a6fe124.m4a",
+"しりとり。さくら、らっぱ、つぎは どれ？": "a/v_fb087fd31d.m4a",
+"しりとり。すいか、かき、つぎは どれ？": "a/v_963838f331.m4a",
+"しりとり。すいか、かきごおり、つぎは どれ？": "a/v_edc1c740de.m4a",
+"しりとり。すいか、かさ、つぎは どれ？": "a/v_329a55a8cf.m4a",
+"しりとり。すいか、かまきり、つぎは どれ？": "a/v_40ec4855e7.m4a",
+"しりとり。すいか、からす、つぎは どれ？": "a/v_5b46382446.m4a",
+"しりとり。たい、いす、つぎは どれ？": "a/v_1b33a06fcf.m4a",
+"しりとり。たい、いちご、つぎは どれ？": "a/v_669e944455.m4a",
+"しりとり。たなばた、たい、つぎは どれ？": "a/v_740c28da39.m4a",
+"しりとり。つくえ、えんぴつ、つぎは どれ？": "a/v_bc79b1d709.m4a",
+"しりとり。つばき、き、つぎは どれ？": "a/v_76866d869a.m4a",
+"しりとり。つみき、き、つぎは どれ？": "a/v_2ef620c458.m4a",
+"しりとり。とけい、いす、つぎは どれ？": "a/v_f2915578ed.m4a",
+"しりとり。とけい、いちご、つぎは どれ？": "a/v_813930c3fb.m4a",
+"しりとり。ねこ、こいのぼり、つぎは どれ？": "a/v_3210a41542.m4a",
+"しりとり。ねこ、こすもす、つぎは どれ？": "a/v_ff8c006954.m4a",
+"しりとり。はと、とけい、つぎは どれ？": "a/v_9324fa9692.m4a",
+"しりとり。はと、とんぼ、つぎは どれ？": "a/v_33df1214eb.m4a",
+"しりとり。ばす、すいか、つぎは どれ？": "a/v_0b7b733bca.m4a",
+"しりとり。ひまわり、りんご、つぎは どれ？": "a/v_0d0d01eb80.m4a",
+"しりとり。らっぱ、ぱんだ、つぎは どれ？": "a/v_14d538bf66.m4a",
+"しりとり。りんご、ごりら、つぎは どれ？": "a/v_2fe67a2331.m4a",
+"しろまる は いくつ ある？": "a/v_8c8142cbf0.m4a",
+"たろうくん が のった のりものは どれ？": "a/v_868bffc995.m4a",
+"はなちゃん が のった のりものは どれ？": "a/v_81d9a7a4f6.m4a",
+"ばつ は いくつ ある？": "a/v_178773d1ea.m4a",
+"ひだりと おなじ かたちに なるように、みぎの てんを じゅんばんに タップしてね": "a/v_678a871f79.m4a",
+"ひだりと おなじ かたちは どれ？": "a/v_996049ab4a.m4a",
+"ひだりの えと おなじ きせつの ものは どれ？": "a/v_fc224af6c5.m4a",
+"ひだりの えと おなじ なかまは どれ？": "a/v_58a7fdcef3.m4a",
+"ひだりの かたちを まわした ものは どれ？": "a/v_0f44f7b7b8.m4a",
+"ほし は いくつ ある？": "a/v_81396028ed.m4a",
+"みずうみに うつすと、どの かたちに なる？": "a/v_8038baf472.m4a",
+"ももちゃん が のった のりものは どれ？": "a/v_3c035a9d81.m4a",
+"シーソーを みて、2ばんめに おもい かたちを えらんでね": "a/v_3daf707467.m4a",
+"シーソーを みて、いちばん おもい かたちを えらんでね": "a/v_5396f8857e.m4a",
+"シーソーを みて、いちばん かるい かたちを えらんでね": "a/v_2f7fc79402.m4a"
+};
 </script>
 <script>
 /* ずかんの つながり（zlink.js・古い Safari で動く書き方だけ）
@@ -1139,7 +1642,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
 
   var CM = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  CM.APP_VERSION = 14;
+  CM.APP_VERSION = 15;
   CM.SCHEMA = 1;
   CM.STORE_KEY = 'chie_no_mori_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での この アプリの 名前。控え＝S.zl・つなぐ 設定＝S.zlOn（記録 chie_no_mori_v1 の 中） */
@@ -1683,13 +2186,23 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
   }
   /* おはなし＝みじかい おはなしを きいて（よんで）、あとから 2〜4問。いちばん上は「いれなかった もの」の ひっかけ */
   var STORY_NAMES = ['たろうくん', 'はなちゃん', 'けんくん', 'ももちゃん'];
-  function makeOhanashi(level) {
-    var name = pick(STORY_NAMES), rides, ride, carries, c1, c2, nc, animals, a, foods, f, sitems, si, story, parts = [], others, q, ans, i, seasonAns, keys, k;
+  /* おはなしは レベルごとに 決まった 40話（v15・しげ決定 12/19「決まった数の話に絞る」＝全部を きいて まる の こえで 録音するため）。
+     話の 番号から 決まる たねで 登場する ものを 選ぶ（毎回 同じ 話に なる）。番号は ふだんの らんすうで えらび、前の 話と 同じには しない */
+  var STORY_POOL = 40, lastStory = {};
+  CM.STORY_POOL = STORY_POOL;
+  function makeOhanashi(level, pin) {
+    var name, rides, ride, carries, c1, c2, nc, animals, a, foods, f, sitems, si, story, parts = [], others, q, ans, i, seasonAns, keys, k, sid, keepRng;
+    sid = (pin === undefined || pin === null) ? ri(STORY_POOL) : pin;
+    if ((pin === undefined || pin === null) && sid === lastStory[level]) { sid = (sid + 1 + ri(STORY_POOL - 1)) % STORY_POOL; }
+    lastStory[level] = sid;
+    keepRng = rngState; rngState = 7919 * level + 104729 * (sid + 1);
+    name = pick(STORY_NAMES);
     rides = itemsWhere(function (it) { return !!it.ride; }); ride = pick(rides);
     carries = shuffle(itemsWhere(function (it) { return !!it.carry; })); c1 = carries[0]; c2 = carries[1]; nc = carries[2];
     animals = itemsWhere(function (it) { return !!it.animal; }); a = pick(animals);
     foods = itemsWhere(function (it) { return !!it.food; }); f = pick(foods);
     sitems = itemsWhere(function (it) { return !!it.season && !it.animal && !it.food; }); si = pick(sitems);
+    rngState = keepRng;
     story = 'きょうは ' + name + ' が ' + ride.name + ' に のって、おばあちゃんの いえに いきます。';
     if (level >= 2) { story += 'かばんに ' + c1.name + ' と ' + c2.name + ' を いれました。'; }
     if (level >= 3) { story += nc.name + ' は いれませんでした。'; }
@@ -1720,7 +2233,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
       parts.push(q);
     }
     if (level === 1) { parts = shuffle(parts).slice(0, 2); }
-    for (i = 0; i < parts.length; i++) { parts[i].partIdx = i; parts[i].storyText = story; parts[i].nParts = parts.length; }
+    for (i = 0; i < parts.length; i++) { parts[i].partIdx = i; parts[i].storyText = story; parts[i].storyId = sid; parts[i].nParts = parts.length; }
     ans = parts[0]; ans.parts = parts;
     return ans;
   }
@@ -1791,6 +2304,51 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     return '';
   }
   CM.questionText = questionText;
+
+  /* ================= こえの 一覧（v15）＝読む 文の 全部。tools/voice_list.html → make_voice.py が 録音する =================
+     問題文は 画面に 出さず、きいて まる の こえ（KVOICE）で 読む（しげ指示 12/19）。ここに 無い 文は 自己点検が FAIL に する */
+  function voiceTexts() {
+    var out = [], seen = {}, i, j, k, it, c1, c2, cands, lv, sid, q, keepLast = {}, keepRng = rngState;
+    function add(t) { if (t && !seen[t]) { seen[t] = true; out.push(t); } }
+    add(questionText({ g: 'ten' }));
+    add(questionText({ g: 'kagami', axis: 'x' })); add(questionText({ g: 'kagami', axis: 'y' }));
+    for (k in SHAPE_NAMES) { if (SHAPE_NAMES.hasOwnProperty(k)) { add(questionText({ g: 'kazoe', target: k })); } }
+    add(questionText({ g: 'shiso', ask: 'heavy' })); add(questionText({ g: 'shiso', ask: 'light' })); add(questionText({ g: 'shiso', ask: 'second' }));
+    add(questionText({ g: 'tonneru' }));
+    add(questionText({ g: 'onaji', rot: 0 })); add(questionText({ g: 'onaji', rot: 1 }));
+    add(questionText({ g: 'kasane' }));
+    add(questionText({ g: 'kisetsu', sub: 'season' })); add(questionText({ g: 'kisetsu', sub: 'nakama' }));
+    for (i = 0; i < ITEMS.length; i++) {
+      it = ITEMS[i];
+      if (plainMora(firstMora(it))) { add(questionText({ g: 'kotoba', sub: 'hajime', sound: firstMora(it) })); }
+      if (plainMora(firstMora(it)) && plainMora(lastMora(it))) { add(questionText({ g: 'kotoba', sub: 'owari', sound: lastMora(it) })); }
+      if (plainWord(it) && plainMora(firstMora(it))) { add(questionText({ g: 'kotoba', sub: 'onsu', target: it.id })); }
+    }
+    for (i = 0; i < ITEMS.length; i++) {
+      c1 = ITEMS[i];
+      if (!(plainMora(lastMora(c1)) && plainMora(firstMora(c1)))) { continue; }
+      cands = itemsWhere(function (x) { return x.id !== c1.id && firstMora(x) === lastMora(c1) && plainMora(lastMora(x)); });
+      for (j = 0; j < cands.length; j++) {
+        c2 = cands[j];
+        if (itemsWhere(function (x) { return x.id !== c1.id && x.id !== c2.id && firstMora(x) === lastMora(c2); }).length) {
+          add(questionText({ g: 'kotoba', sub: 'shiritori', chain: [c1.id, c2.id] }));
+        }
+      }
+    }
+    for (k in lastStory) { if (lastStory.hasOwnProperty(k)) { keepLast[k] = lastStory[k]; } }
+    for (lv = 1; lv <= 3; lv++) {
+      for (sid = 0; sid < STORY_POOL; sid++) {
+        q = makeOhanashi(lv, sid);
+        add(q.storyText);
+        for (j = 0; j < q.parts.length; j++) { add(q.parts[j].ask); }
+      }
+    }
+    lastStory = keepLast; rngState = keepRng;
+    add('かばんに いれた ものは どれ？'); add('えきで みた いきものは どれ？'); add('おひるに たべた ものは どれ？'); add('おはなしの きせつと おなじ ものは どれ？');
+    for (i = 0; i < STORY_NAMES.length; i++) { add(STORY_NAMES[i] + ' が のった のりものは どれ？'); }
+    return out;
+  }
+  CM.voiceTexts = voiceTexts;
 
   /* ================= わからないときの 支え（足場かけ・学習理論に基づく 3段） =================
      0 まず 自分で 答える（取り出し練習・生産的失敗）
@@ -2114,19 +2672,11 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
       return true;
     } catch (e) { return false; }
   };
-  /* よみあげ（端末の こえ。無ければ 何もしない） */
-  snd.say = function (text) {
-    var u;
-    if (!snd.on || snd.voice === false) { return false; }
-    try {
-      if (!global.speechSynthesis || !global.SpeechSynthesisUtterance) { return false; }
-      global.speechSynthesis.cancel();
-      u = new global.SpeechSynthesisUtterance(text);
-      u.lang = 'ja-JP'; u.rate = 0.9;
-      global.speechSynthesis.speak(u);
-      return true;
-    } catch (e) { return false; }
-  };
+  /* よみあげ＝きいて まる の こえ（KVOICE・録音・v15）。端末の 合成の こえ（speechSynthesis）は 使わない（しげ指示 12/19「きいてまるの声に統一」）。
+     KV が 無い（自己点検で app.js だけ 読んだ）ときは 何も しない */
+  snd.say = function () { return false; };
+  snd.hush = function () {};
+  if (global.KV && global.KV.attach) { global.KV.attach(snd); }
 
   /* ================= きろく（端末内保存） ================= */
   function freshState() {
@@ -2594,6 +3144,25 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     ok(nextLevel(1, 4, 5) === 2 && nextLevel(3, 5, 5) === 3 && nextLevel(2, 2, 5) === 1 && nextLevel(1, 1, 5) === 1 && nextLevel(2, 3, 5) === 2, 'T4 レベルの 上げ下げ');
     ok(rankOf(0) === 'もりの みならい' && rankOf(250) === 'もりの たつじん' && nextRankAt(0) === 20 && nextRankAt(200) === null, 'T4 かんむり');
     for (g = 0; g < GENRES.length; g++) { q = makeQuestion(GENRES[g].id, 2); ok(questionText(q).length > 5, 'T4 もんだい文 ' + q.g); }
+    /* K34 こえ＝出る 問題文と おはなしが 全部 こえの 一覧に ある（一覧に 無い 文は 録音が 無く 読めない） */
+    (function () {
+      var vt = voiceTexts(), set = {}, miss = [], n = 0, gi, lv, r, qq, t, sids = {}, nsid = 0;
+      for (gi = 0; gi < vt.length; gi++) { set[vt[gi]] = true; }
+      for (gi = 0; gi < GENRES.length; gi++) {
+        for (lv = 1; lv <= 3; lv++) {
+          for (r = 0; r < 120; r++) {
+            qq = makeQuestion(GENRES[gi].id, lv); n++;
+            t = questionText(qq); if (!set[t] && miss.length < 5) { miss.push(t); }
+            if (qq.storyText) { if (!set[qq.storyText] && miss.length < 5) { miss.push(qq.storyText); } if (!sids[lv + ':' + qq.storyId]) { sids[lv + ':' + qq.storyId] = 1; nsid++; } }
+          }
+        }
+      }
+      ok(miss.length === 0, 'K34 こえ 問題文が 全部 一覧に ある（' + n + 'もん・一覧 ' + vt.length + '・なし ' + miss.join(' / ') + '）');
+      ok(nsid > 40 && nsid <= 3 * STORY_POOL, 'K34 こえ おはなしは 決まった 話から（' + nsid + ' 話）');
+      qq = makeOhanashi(2, 5); t = makeOhanashi(2, 5);
+      ok(qq.storyText === t.storyText, 'K34 こえ 同じ 番号は 同じ 話');
+      lv = makeOhanashi(3).storyId; ok(makeOhanashi(3).storyId !== lv, 'K34 こえ 同じ 話は 続かない');
+    })();
     ok(uniqNums(5, 4, 1, 25).length === 4 && uniqNums(0, 4, 0, 9).indexOf(0) >= 0, 'T4 数の えらびし');
     /* T5 おと */
     (function () {
@@ -2688,8 +3257,9 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     box.innerHTML = '';
     for (i = 0; i < CM.GENRES.length; i++) {
       g = CM.GENRES[i]; st = S.g[g.id];
-      b = doc.createElement('button'); b.className = 'gbtn g-' + g.id; b.setAttribute('data-g', g.id);
-      b.innerHTML = gIcon(g.id) + '<b>' + g.name + '</b>' + lvDots(st.level);
+      b = doc.createElement('button'); b.className = 'gbtn g-' + g.id + (g.id === S.lastGenre ? ' g-rest' : ''); b.setAttribute('data-g', g.id);
+      if (g.id === S.lastGenre) { b.setAttribute('data-rest', '1'); }   /* さっき えらんだ 型＝つづけては えらべない（しげ指示 12/19・まぜまぜは いつでも） */
+      b.innerHTML = gIcon(g.id) + '<b>' + g.name + '</b>' + (g.id === S.lastGenre ? '<span class="lv">つぎは ほかの</span>' : lvDots(st.level));
       box.appendChild(b);
     }
     b = doc.createElement('button'); b.className = 'gbtn g-mix'; b.setAttribute('data-g', 'mix');
@@ -2702,6 +3272,8 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
   function pushQ(qs, q) { var i; if (q.parts) { for (i = 0; i < q.parts.length; i++) { qs.push(q.parts[i]); } } else { qs.push(q); } }
   function startRound(gid) {
     var i, qs = [], order, lv, n;
+    if (gid !== 'mix' && gid === S.lastGenre) { return; }   /* 同じ 型を つづけて えらばない */
+    S.lastGenre = (gid === 'mix') ? '' : gid; CM.saveState(S);   /* まぜまぜを はさめば また えらべる（つづけて ではない） */
     if (gid === 'mix') {
       order = [];
       while (order.length < S.perRound) { order = order.concat(CM.shuffle(CM.GENRES).map ? CM.shuffle(CM.GENRES).map(function (g) { return g.id; }) : []); }
@@ -2778,12 +3350,14 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     var box = el('story-box');
     setText(el('story-text'), q.storyText);
     box.style.display = 'block';
-    el('q-box').style.display = again ? '' : 'none';
+    el('q-box').style.display = again ? qBoxDisp() : 'none';
     el('choices').style.display = again ? '' : 'none';
     el('story-go').style.display = again ? 'none' : 'inline-block';
     CM.snd.say(q.storyText);
   }
-  function hideStory() { el('story-box').style.display = 'none'; el('q-box').style.display = ''; el('choices').style.display = ''; }
+  /* 問題文を 出さない（v15）＝絵の ない 問題（ことばの はじまり・おわり、おはなし）は 問題の わくごと かくす（からの わくを 見せない） */
+  function qBoxDisp() { var q = G && G.qs ? G.qs[G.idx] : null; return (q && !q.imgStem && (q.g === 'kotoba' || q.g === 'ohanashi')) ? 'none' : ''; }
+  function hideStory() { el('story-box').style.display = 'none'; el('q-box').style.display = qBoxDisp(); el('choices').style.display = ''; }
   function storyGo() {
     var q = G.qs[G.idx];
     hideStory();
@@ -3013,6 +3587,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     for (i = 0; i < events.length; i++) { if (events[i].kind === 'adult') { zlSync(); break; } }   /* 見つけた ときに 送る（届かなければ 次に 開いた とき） */
     for (i = 0; i < G.qs.length; i++) { stars += (i < G.firstOk) ? '★' : (i < G.ok ? '☆' : '・'); }
     setText(el('res-title'), G.ok === G.qs.length ? 'ぜんぶ せいかい！' : 'おつかれさま！');
+    el('res-again').style.display = (G.gid === 'mix') ? '' : 'none';   /* 同じ 型を つづけて えらばない（しげ指示 12/19） */
     setText(el('res-score'), gname + '：' + G.qs.length + 'もんちゅう ' + G.ok + 'もん せいかい');
     setText(el('res-stars'), stars);
     if (ku('stars')) { global.KU.stars(el('res-stars'), G.firstOk, G.ok, G.qs.length); }   /* 字は 同じ ★☆・。1つずつ 出す */
@@ -3256,7 +3831,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     var gb = el('grown-btn'), tc = el('ten-canvas'), touched = false;
     el('genre-list').addEventListener('click', function (ev) {
       var t = ev.target, n = 0;
-      while (t && n < 4) { if (t.getAttribute && t.getAttribute('data-g')) { startRound(t.getAttribute('data-g')); return; } t = t.parentNode; n++; }
+      while (t && n < 4) { if (t.getAttribute && t.getAttribute('data-g')) { if (t.getAttribute('data-rest')) { CM.snd.play('oshii'); return; } startRound(t.getAttribute('data-g')); return; } t = t.parentNode; n++; }
     }, false);
     on('zukan-btn', function () { Z.cat = ''; Z.all = false; renderZukan(); show('zukan'); });   /* cat が 空＝はじめの なかま（カブトムシ）から */
     el('zukan-tabs').addEventListener('click', function (ev) {
@@ -3269,12 +3844,12 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     on('zukan-back', function () { closeBig(); Z.all = false; renderHome(); show('home'); });
     on('zb-close', closeBig);
     el('zukan-big').onclick = function (ev) { if ((ev.target || ev.srcElement) === el('zukan-big')) { closeBig(); } };   /* まわりの くらい ところを タップ＝とじる */
-    on('play-back', function () { stopTimer(); try { global.speechSynthesis && global.speechSynthesis.cancel(); } catch (e) { /* なくても */ } renderHome(); show('home'); });
+    on('play-back', function () { stopTimer(); try { CM.snd.hush(); } catch (e) { /* なくても */ } renderHome(); show('home'); });
     on('story-say', function () { CM.snd.say(G.qs[G.idx].storyText); });
     on('story-go', storyGo);
     on('next-btn', onNext);
     on('say-btn', function () { CM.snd.say(CM.questionText(G.qs[G.idx])); });
-    on('res-again', function () { startRound(G.gid); });
+    on('res-again', function () { startRound(G.gid); });   /* まぜまぜ の ときだけ 出す（同じ 型は つづけて えらばない） */
     on('res-home', function () { renderHome(); show('home'); });
     on('ten-undo', tenUndo); on('ten-clear', tenClear); on('ten-lift', tenLift); on('ten-check', tenCheck);
     el('choices').addEventListener('click', function (ev) {
@@ -3333,6 +3908,29 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     function ok(cond, label) { if (cond) { pass++; } else { fail++; lines.push('FAIL ' + label); } }
     /* K26 押した 手ごたえ＝子どもが 押す ボタン ぜんぶ＋えらぶ カードに touchstart→press・touchend→はずれる */
     TM.on = false; stopTimer();
+    /* K34 こえ（v15）＝問題文と おはなしは 画面に 出さず、きいて まる の こえ（KV）で 読む。表に 無い 文は 0 */
+    (function () {
+      var KV = global.KV, g0, rest;
+      S.lastGenre = ''; renderHome(); show('home');
+      S.g.tonneru.level = 1; startRound('tonneru');
+      ok(!!KV && KV.last[0] === CM.questionText(G.qs[0]) && el('q-text').offsetHeight === 0, 'K34 こえ もんだいぶんは みせずに こえで よむ（' + (KV ? KV.last[0] : 'KV なし') + '）');
+      S.lastGenre = ''; S.g.ohanashi.level = 3; startRound('ohanashi');
+      ok(!!KV && KV.last[0] === G.qs[0].storyText && el('story-box').style.display === 'block' && el('story-text').offsetHeight === 0, 'K34 こえ おはなしは みせずに こえで よむ');
+      storyGo();
+      ok(!!KV && KV.last[0] === CM.questionText(G.qs[0]), 'K34 こえ きいたよ の あと もんだいぶんを よむ');
+      ok(!!KV && KV.miss.length === 0, 'K34 こえ ひょうに ない ぶん 0（' + (KV ? KV.miss.slice(0, 3).join(' / ') : '') + '）');
+      /* K35 同じ 型を つづけて えらばない（しげ指示 12/19・まぜまぜは いつでも） */
+      renderHome(); show('home');
+      rest = el('genre-list').querySelector('[data-g="ohanashi"]');
+      ok(!!rest && rest.getAttribute('data-rest') === '1' && el('genre-list').querySelectorAll('[data-rest]').length === 1, 'K35 さっきの かただけ えらべない しるし');
+      g0 = G; startRound('ohanashi'); ok(G === g0, 'K35 おなじ かたを つづけて はじめない');
+      startRound('mix'); ok(G.gid === 'mix', 'K35 まぜまぜは いつでも');
+      startRound('kazoe'); ok(G.gid === 'kazoe' && S.lastGenre === 'kazoe', 'K35 ほかの かたは えらべる');
+      if (KV) { KV.hush(); KV.hideBand(); }
+      S.lastGenre = '';
+      lines.push('K34 こえ よんだ かいすう ' + (KV ? KV.calls : 0) + '・ひょうの ぶん ' + (KV ? Object.keys(KV.MAP).length : 0));
+      lines.push('K35 おなじ かたは つづけて えらべない（まぜまぜは いつでも）');
+    })();
     renderHome(); show('home');
     S.g.kagami.level = 1; startRound('kagami');
     all = doc.getElementsByTagName('button');

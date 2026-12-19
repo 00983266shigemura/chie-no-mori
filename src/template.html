@@ -62,6 +62,7 @@
   .gbtn .lv{display:block; height:16px; margin-top:4px; line-height:0;}
   .gbtn .lv i{display:inline-block; width:12px; height:12px; margin:2px 3px; border-radius:50%; border:2px solid var(--shiro); background:var(--clear);}
   .gbtn .lv i.on{background:var(--shiro);}
+  .gbtn.g-rest{opacity:0.45;} .gbtn.g-rest .lv{height:auto; line-height:1.2; font-size:0.75rem;}
   .g-ten{background:var(--g-ten);} .g-kagami{background:var(--g-kagami);} .g-kazoe{background:var(--g-kazoe);} .g-shiso{background:var(--g-shiso);}
   .g-tonneru{background:var(--g-tonneru);} .g-onaji{background:var(--g-onaji);} .g-kasane{background:var(--g-kasane);} .g-kisetsu{background:var(--g-kisetsu);}
   .g-kotoba{background:var(--g-kotoba);} .g-ohanashi{background:var(--g-ohanashi);} .g-mix{background:var(--g-mix);}
@@ -190,16 +191,16 @@
   <div class="qbar">
     <button id="play-back" class="sub small" data-ic="back">やめる</button>
     <span id="play-dots"></span><span id="play-genre"></span><span id="play-no"></span>
-    <button id="say-btn" class="small" data-ic="sound">よむ</button>
+    <button id="say-btn" class="small" data-ic="sound">もういちど きく</button>
     <div id="tbar" class="tbar" style="display:none"><div id="tbar-fill" class="tbar-fill"></div><span id="tbar-txt" class="tbar-txt"></span></div>
   </div>
   <div id="story-box" class="story" style="display:none">
-    <div class="story-head">おはなしを よく きいてね（おとなのひとが よんでも いいよ）</div>
-    <div id="story-text" class="story-text"></div>
-    <div><button id="story-say" class="sub small" data-ic="sound">もういちど よむ</button> <button id="story-go" class="go" data-ic="next">きいたよ！ もんだいへ</button></div>
+    <div class="story-head">おはなしを よく きいてね</div>
+    <div id="story-text" class="story-text" style="display:none"></div>
+    <div><button id="story-say" class="sub small" data-ic="sound">もういちど きく</button> <button id="story-go" class="go" data-ic="next">きいたよ！ もんだいへ</button></div>
   </div>
   <div class="qbox" id="q-box">
-    <div id="q-text" class="qtext"></div>
+    <div id="q-text" class="qtext" style="display:none"></div>
     <div id="q-stem-wrap" class="qstem"><canvas id="q-stem" width="270" height="270"></canvas><div id="q-stem-html" class="stem-html" style="display:none"></div></div>
   </div>
   <div id="choices" class="choices"></div>
@@ -260,7 +261,7 @@
       <select id="grown-per"><option value="5">5もん</option><option value="10">10もん</option></select>
     </label>
     <label>おと <select id="grown-snd"><option value="on">あり</option><option value="off">なし</option></select></label>
-    <label>もんだいの よみあげ <select id="grown-voice"><option value="on">あり</option><option value="off">なし</option></select></label>
+    <label>もんだいの こえ <select id="grown-voice"><option value="on">アプリの こえ（きいて まる と おなじ）</option><option value="off">おとなが よむ（画面の 下に 文が でる）</option></select></label>
     <p class="note">おとが 出ないときは、iPad の 音量と 消音（ミュート）を 確かめてください（横の消音スイッチ・コントロールセンターのベルの印）。</p>
     <p><button id="grown-snd-test" class="small">音のためし</button> <span id="grown-snd-res" class="note"></span></p>
     <p><button id="grown-save" class="small">ほぞんして もどる</button> <button id="grown-zukan-all" class="sub small">ずかんの絵を全部見る（親用）</button></p>
@@ -324,6 +325,12 @@
 </script>
 <script>
 <!--KIDUI_JS-->
+</script>
+<script>
+<!--KVOICE_JS-->
+</script>
+<script>
+<!--VOICE_MAP_JS-->
 </script>
 <script>
 <!--ZLINK_JS-->

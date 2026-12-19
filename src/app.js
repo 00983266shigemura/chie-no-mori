@@ -18,7 +18,7 @@
 
   var CM = {};
   /* このファイルを直したら この数字を +1 する。version.txt にも同じ数字を書く（build_app.py が照合する） */
-  CM.APP_VERSION = 14;
+  CM.APP_VERSION = 15;
   CM.SCHEMA = 1;
   CM.STORE_KEY = 'chie_no_mori_v1';
   /* ずかんの つながり（zlink.js・6本 共通）での この アプリの 名前。控え＝S.zl・つなぐ 設定＝S.zlOn（記録 chie_no_mori_v1 の 中） */
@@ -562,13 +562,23 @@
   }
   /* おはなし＝みじかい おはなしを きいて（よんで）、あとから 2〜4問。いちばん上は「いれなかった もの」の ひっかけ */
   var STORY_NAMES = ['たろうくん', 'はなちゃん', 'けんくん', 'ももちゃん'];
-  function makeOhanashi(level) {
-    var name = pick(STORY_NAMES), rides, ride, carries, c1, c2, nc, animals, a, foods, f, sitems, si, story, parts = [], others, q, ans, i, seasonAns, keys, k;
+  /* おはなしは レベルごとに 決まった 40話（v15・しげ決定 12/19「決まった数の話に絞る」＝全部を きいて まる の こえで 録音するため）。
+     話の 番号から 決まる たねで 登場する ものを 選ぶ（毎回 同じ 話に なる）。番号は ふだんの らんすうで えらび、前の 話と 同じには しない */
+  var STORY_POOL = 40, lastStory = {};
+  CM.STORY_POOL = STORY_POOL;
+  function makeOhanashi(level, pin) {
+    var name, rides, ride, carries, c1, c2, nc, animals, a, foods, f, sitems, si, story, parts = [], others, q, ans, i, seasonAns, keys, k, sid, keepRng;
+    sid = (pin === undefined || pin === null) ? ri(STORY_POOL) : pin;
+    if ((pin === undefined || pin === null) && sid === lastStory[level]) { sid = (sid + 1 + ri(STORY_POOL - 1)) % STORY_POOL; }
+    lastStory[level] = sid;
+    keepRng = rngState; rngState = 7919 * level + 104729 * (sid + 1);
+    name = pick(STORY_NAMES);
     rides = itemsWhere(function (it) { return !!it.ride; }); ride = pick(rides);
     carries = shuffle(itemsWhere(function (it) { return !!it.carry; })); c1 = carries[0]; c2 = carries[1]; nc = carries[2];
     animals = itemsWhere(function (it) { return !!it.animal; }); a = pick(animals);
     foods = itemsWhere(function (it) { return !!it.food; }); f = pick(foods);
     sitems = itemsWhere(function (it) { return !!it.season && !it.animal && !it.food; }); si = pick(sitems);
+    rngState = keepRng;
     story = 'きょうは ' + name + ' が ' + ride.name + ' に のって、おばあちゃんの いえに いきます。';
     if (level >= 2) { story += 'かばんに ' + c1.name + ' と ' + c2.name + ' を いれました。'; }
     if (level >= 3) { story += nc.name + ' は いれませんでした。'; }
@@ -599,7 +609,7 @@
       parts.push(q);
     }
     if (level === 1) { parts = shuffle(parts).slice(0, 2); }
-    for (i = 0; i < parts.length; i++) { parts[i].partIdx = i; parts[i].storyText = story; parts[i].nParts = parts.length; }
+    for (i = 0; i < parts.length; i++) { parts[i].partIdx = i; parts[i].storyText = story; parts[i].storyId = sid; parts[i].nParts = parts.length; }
     ans = parts[0]; ans.parts = parts;
     return ans;
   }
@@ -670,6 +680,51 @@
     return '';
   }
   CM.questionText = questionText;
+
+  /* ================= こえの 一覧（v15）＝読む 文の 全部。tools/voice_list.html → make_voice.py が 録音する =================
+     問題文は 画面に 出さず、きいて まる の こえ（KVOICE）で 読む（しげ指示 12/19）。ここに 無い 文は 自己点検が FAIL に する */
+  function voiceTexts() {
+    var out = [], seen = {}, i, j, k, it, c1, c2, cands, lv, sid, q, keepLast = {}, keepRng = rngState;
+    function add(t) { if (t && !seen[t]) { seen[t] = true; out.push(t); } }
+    add(questionText({ g: 'ten' }));
+    add(questionText({ g: 'kagami', axis: 'x' })); add(questionText({ g: 'kagami', axis: 'y' }));
+    for (k in SHAPE_NAMES) { if (SHAPE_NAMES.hasOwnProperty(k)) { add(questionText({ g: 'kazoe', target: k })); } }
+    add(questionText({ g: 'shiso', ask: 'heavy' })); add(questionText({ g: 'shiso', ask: 'light' })); add(questionText({ g: 'shiso', ask: 'second' }));
+    add(questionText({ g: 'tonneru' }));
+    add(questionText({ g: 'onaji', rot: 0 })); add(questionText({ g: 'onaji', rot: 1 }));
+    add(questionText({ g: 'kasane' }));
+    add(questionText({ g: 'kisetsu', sub: 'season' })); add(questionText({ g: 'kisetsu', sub: 'nakama' }));
+    for (i = 0; i < ITEMS.length; i++) {
+      it = ITEMS[i];
+      if (plainMora(firstMora(it))) { add(questionText({ g: 'kotoba', sub: 'hajime', sound: firstMora(it) })); }
+      if (plainMora(firstMora(it)) && plainMora(lastMora(it))) { add(questionText({ g: 'kotoba', sub: 'owari', sound: lastMora(it) })); }
+      if (plainWord(it) && plainMora(firstMora(it))) { add(questionText({ g: 'kotoba', sub: 'onsu', target: it.id })); }
+    }
+    for (i = 0; i < ITEMS.length; i++) {
+      c1 = ITEMS[i];
+      if (!(plainMora(lastMora(c1)) && plainMora(firstMora(c1)))) { continue; }
+      cands = itemsWhere(function (x) { return x.id !== c1.id && firstMora(x) === lastMora(c1) && plainMora(lastMora(x)); });
+      for (j = 0; j < cands.length; j++) {
+        c2 = cands[j];
+        if (itemsWhere(function (x) { return x.id !== c1.id && x.id !== c2.id && firstMora(x) === lastMora(c2); }).length) {
+          add(questionText({ g: 'kotoba', sub: 'shiritori', chain: [c1.id, c2.id] }));
+        }
+      }
+    }
+    for (k in lastStory) { if (lastStory.hasOwnProperty(k)) { keepLast[k] = lastStory[k]; } }
+    for (lv = 1; lv <= 3; lv++) {
+      for (sid = 0; sid < STORY_POOL; sid++) {
+        q = makeOhanashi(lv, sid);
+        add(q.storyText);
+        for (j = 0; j < q.parts.length; j++) { add(q.parts[j].ask); }
+      }
+    }
+    lastStory = keepLast; rngState = keepRng;
+    add('かばんに いれた ものは どれ？'); add('えきで みた いきものは どれ？'); add('おひるに たべた ものは どれ？'); add('おはなしの きせつと おなじ ものは どれ？');
+    for (i = 0; i < STORY_NAMES.length; i++) { add(STORY_NAMES[i] + ' が のった のりものは どれ？'); }
+    return out;
+  }
+  CM.voiceTexts = voiceTexts;
 
   /* ================= わからないときの 支え（足場かけ・学習理論に基づく 3段） =================
      0 まず 自分で 答える（取り出し練習・生産的失敗）
@@ -993,19 +1048,11 @@
       return true;
     } catch (e) { return false; }
   };
-  /* よみあげ（端末の こえ。無ければ 何もしない） */
-  snd.say = function (text) {
-    var u;
-    if (!snd.on || snd.voice === false) { return false; }
-    try {
-      if (!global.speechSynthesis || !global.SpeechSynthesisUtterance) { return false; }
-      global.speechSynthesis.cancel();
-      u = new global.SpeechSynthesisUtterance(text);
-      u.lang = 'ja-JP'; u.rate = 0.9;
-      global.speechSynthesis.speak(u);
-      return true;
-    } catch (e) { return false; }
-  };
+  /* よみあげ＝きいて まる の こえ（KVOICE・録音・v15）。端末の 合成の こえ（speechSynthesis）は 使わない（しげ指示 12/19「きいてまるの声に統一」）。
+     KV が 無い（自己点検で app.js だけ 読んだ）ときは 何も しない */
+  snd.say = function () { return false; };
+  snd.hush = function () {};
+  if (global.KV && global.KV.attach) { global.KV.attach(snd); }
 
   /* ================= きろく（端末内保存） ================= */
   function freshState() {
@@ -1473,6 +1520,25 @@
     ok(nextLevel(1, 4, 5) === 2 && nextLevel(3, 5, 5) === 3 && nextLevel(2, 2, 5) === 1 && nextLevel(1, 1, 5) === 1 && nextLevel(2, 3, 5) === 2, 'T4 レベルの 上げ下げ');
     ok(rankOf(0) === 'もりの みならい' && rankOf(250) === 'もりの たつじん' && nextRankAt(0) === 20 && nextRankAt(200) === null, 'T4 かんむり');
     for (g = 0; g < GENRES.length; g++) { q = makeQuestion(GENRES[g].id, 2); ok(questionText(q).length > 5, 'T4 もんだい文 ' + q.g); }
+    /* K34 こえ＝出る 問題文と おはなしが 全部 こえの 一覧に ある（一覧に 無い 文は 録音が 無く 読めない） */
+    (function () {
+      var vt = voiceTexts(), set = {}, miss = [], n = 0, gi, lv, r, qq, t, sids = {}, nsid = 0;
+      for (gi = 0; gi < vt.length; gi++) { set[vt[gi]] = true; }
+      for (gi = 0; gi < GENRES.length; gi++) {
+        for (lv = 1; lv <= 3; lv++) {
+          for (r = 0; r < 120; r++) {
+            qq = makeQuestion(GENRES[gi].id, lv); n++;
+            t = questionText(qq); if (!set[t] && miss.length < 5) { miss.push(t); }
+            if (qq.storyText) { if (!set[qq.storyText] && miss.length < 5) { miss.push(qq.storyText); } if (!sids[lv + ':' + qq.storyId]) { sids[lv + ':' + qq.storyId] = 1; nsid++; } }
+          }
+        }
+      }
+      ok(miss.length === 0, 'K34 こえ 問題文が 全部 一覧に ある（' + n + 'もん・一覧 ' + vt.length + '・なし ' + miss.join(' / ') + '）');
+      ok(nsid > 40 && nsid <= 3 * STORY_POOL, 'K34 こえ おはなしは 決まった 話から（' + nsid + ' 話）');
+      qq = makeOhanashi(2, 5); t = makeOhanashi(2, 5);
+      ok(qq.storyText === t.storyText, 'K34 こえ 同じ 番号は 同じ 話');
+      lv = makeOhanashi(3).storyId; ok(makeOhanashi(3).storyId !== lv, 'K34 こえ 同じ 話は 続かない');
+    })();
     ok(uniqNums(5, 4, 1, 25).length === 4 && uniqNums(0, 4, 0, 9).indexOf(0) >= 0, 'T4 数の えらびし');
     /* T5 おと */
     (function () {

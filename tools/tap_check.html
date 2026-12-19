@@ -17,7 +17,7 @@ document.getElementById('f').onload = function () {
     w.CM.seed(11);
     for (lv = 1; lv <= 3; lv++) {
       for (tries = 0; tries < 4; tries++) {
-        w.CM.ui.state().g.ten.level = lv;
+        w.CM.ui.state().g.ten.level = lv; w.CM.ui.state().lastGenre = '';   /* v15 から 同じ 型は つづけて えらべない＝ためしでは 毎回 ときはなす */
         w.CM.ui.startRound('ten');
         r = w.CM.ui.round(); q = r.qs[0]; cv = el('ten-canvas'); rect = cv.getBoundingClientRect(); t = w.CM.ui.ten();
         ok(q.level === lv, 'レベル ' + lv);
