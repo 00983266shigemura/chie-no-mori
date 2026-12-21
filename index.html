@@ -490,6 +490,7 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     <p><button id="grown-save" class="small">ほぞんして もどる</button> <button id="grown-zukan-all" class="sub small">ずかんの絵を全部見る（親用）</button></p>
     <table id="grown-table"></table>
   </div><div class="grown-r">
+    <p id="grown-off" class="note"></p>
     <h3>わからないときの支え（3段）</h3>
     <ul>
       <li>まず自分で答える（思い出す練習）。1回目の間違い＝やり方のヒント＋見る場所を絵で絞る（答えは見せない）</li>
@@ -757,7 +758,8 @@ button.zcard.press{-webkit-box-shadow:0 1px 0 var(--ki-d); box-shadow:0 1px 0 va
     if (global.applicationCache && global.applicationCache.addEventListener) {
       var ac = global.applicationCache;
       var fallback = function () { if (st.going) { if (st.tGo) { global.clearTimeout(st.tGo); } jump(st.going); } };
-      ac.addEventListener('progress', function (ev) { if (st.going && ev && ev.total) { fill(ev.loaded / ev.total); } }, false);
+      /* 進みぐあいは 棒と 数で 出す（12/21 しげ「かなり時間がかかる」＝どこまで 進んだか 見える ように） */
+      ac.addEventListener('progress', function (ev) { if (st.going && ev && ev.total) { fill(ev.loaded / ev.total); msg('あたらしく なるよ ' + ev.loaded + '／' + ev.total); } }, false);
       ac.addEventListener('updateready', function () { if (!st.going) { return; } try { ac.swapCache(); } catch (e) { /* 2回目 */ } global.location.reload(); }, false);
       ac.addEventListener('noupdate', fallback, false);
       ac.addEventListener('cached', fallback, false);
@@ -2772,7 +2774,20 @@ window.KV.MAP = {
     for (i = 0; i < GENRES.length; i++) { if (!s.g[GENRES[i].id]) { s.g[GENRES[i].id] = { level: 1, rounds: 0, q: 0, ok: 0 }; } }
     return s;
   }
-  function saveState(s) { try { if (global.localStorage) { global.localStorage.setItem(CM.STORE_KEY, JSON.stringify(s)); } } catch (e) { /* 保存できなくても あそべる */ } }
+  /* 保存（12/21）＝保存の 時刻（saved）を 付ける。端末に ある 記録の ほうが 新しい ときは 上書きしない
+     （開いた しゅんかんに 記録が 読めず はじめの 記録で 始まった ときに、本当の 記録を 消さない ため） */
+  function saveState(s) {
+    var old = null, raw;
+    try {
+      if (!global.localStorage) { return false; }
+      raw = global.localStorage.getItem(CM.STORE_KEY);
+      if (raw) { try { old = JSON.parse(raw); } catch (e0) { old = null; } }
+      if (old && old.schema === s.schema && ((old.saved || 0) > (s.saved || 0) || (!s.saved && (old.total || 0) > (s.total || 0)))) { CM.saveBlocked = (CM.saveBlocked || 0) + 1; return false; }
+      s.saved = (new Date()).getTime();
+      global.localStorage.setItem(CM.STORE_KEY, JSON.stringify(s));
+      return true;
+    } catch (e) { return false; /* 保存できなくても あそべる */ }
+  }
   CM.loadState = loadState; CM.saveState = saveState;
 
   /* 1まわりの あとの レベルの 上げ下げ（純粋な計算）＝5もん中 4もん 以上 はじめて正解なら 上へ・2もん 以下なら 下へ */
@@ -3350,6 +3365,7 @@ window.KV.MAP = {
   function pushQ(qs, q) { var i; if (q.parts) { for (i = 0; i < q.parts.length; i++) { qs.push(q.parts[i]); } } else { qs.push(q); } }
   function startRound(gid) {
     var i, qs = [], order, lv, n;
+    freshen();   /* 始める 前に 新しい 記録が ないか 読みなおす（12/21） */
     if (gid !== 'mix' && gid === S.lastGenre) { return; }   /* 同じ 型を つづけて えらばない */
     S.lastGenre = (gid === 'mix') ? '' : gid; CM.saveState(S);   /* まぜまぜを はさめば また えらべる（つづけて ではない） */
     if (gid === 'mix') {
@@ -3805,6 +3821,8 @@ window.KV.MAP = {
   /* 版の 行＝はんすう・はっぱ・ずかん（自分の 回数／108）・ずかんの つながり（とどいたか） */
   function grownVer() {
     setText(el('grown-ver'), 'はんすう ' + CM.APP_VERSION + '・はっぱ ' + S.total + '・ずかん ' + S.zukan.length + '／' + CM.zukanAll().length + '・ずかんの つながり ' + (global.ZL ? global.ZL.stat : 'なし'));
+    if (refetch || CM.saveBlocked) { setText(el('grown-ver'), el('grown-ver').textContent + '・きろくを よみなおした ' + refetch + 'かい・うわがきを とめた ' + (CM.saveBlocked || 0) + 'かい'); }
+    setText(el('grown-off'), offText());
   }
   var holdTimer = null;
   function holdStart() { holdTimer = global.setTimeout(function () { holdTimer = null; renderGrown(); show('grown'); zlSync(); }, 1200); }
@@ -3851,6 +3869,41 @@ window.KV.MAP = {
   }
   var cacheReady = false;
   function reloadIfIdle() { if (!cacheReady || screen !== 'home') { return; } cacheReady = false; global.location.reload(); }
+  /* 通信なしの じゅんび（K16・12/21 しげ「オフラインでひらけるための読み込みの数値」）＝端末へ しまえたかを 数つきで おとなのひと に出す。
+     パソコンでは確かめられない（今のブラウザに しくみが無い）ので、実機で見る入口。わけを はなそう と 同じ 形に 数を 足した */
+  var OFF_NAME = ['まだ しまっていない', 'しまいおわり＝つうしん なしで ひらける', 'あたらしい はんが あるか たしかめている', 'しまっている とちゅう', 'あたらしい はんを しまいおわり＝はじめの がめんで いれかわる', 'いちらんが みつからない'];
+  var off = { err: false, loaded: 0, total: 0, done: false };
+  function offText() {
+    var ac = global.applicationCache, st = -1, n = '';
+    if (!ac) { return 'つうしん なしの じゅんび：この たんまつに しまう しくみが ない'; }
+    try { st = ac.status; } catch (e) { st = -1; }
+    if (off.total) { n = '（' + Math.min(off.loaded, off.total) + '／' + off.total + ' ファイル・' + Math.floor(Math.min(off.loaded, off.total) * 100 / off.total) + '％）'; }
+    return 'つうしん なしの じゅんび：' + (OFF_NAME[st] || 'わからない') + ((st === 3 || off.done) ? n : '') + (off.err ? '・しまえなかった（つうしんか ようりょう）。つうしんの ある ところで ひらきなおす' : '');
+  }
+  function showOff() { if (screen === 'grown') { setText(el('grown-off'), offText()); } }
+  CM.offText = offText;
+  function watchOff() {
+    var ac = global.applicationCache;
+    if (!ac || !ac.addEventListener) { return; }
+    ac.addEventListener('checking', function () { showOff(); }, false);
+    ac.addEventListener('downloading', function () { off.err = false; off.done = false; off.loaded = 0; showOff(); }, false);
+    ac.addEventListener('progress', function (ev) { off.err = false; off.loaded = ev && ev.loaded ? ev.loaded : off.loaded + 1; off.total = ev && ev.total ? ev.total : off.total; showOff(); }, false);
+    ac.addEventListener('error', function () { off.err = true; showOff(); }, false);
+    ac.addEventListener('cached', function () { off.err = false; off.done = true; off.loaded = off.total; showOff(); }, false);
+    ac.addEventListener('updateready', function () { off.err = false; off.done = true; off.loaded = off.total; showOff(); }, false);
+    ac.addEventListener('noupdate', function () { off.err = false; showOff(); }, false);
+  }
+  /* きろくの よみなおし（12/21 しげ「再起動したときに レベルが リセットされて やさしい に なっている ことが ある。再度起動すると もとに 戻る」）。
+     原因は 実機で 未確定（推測＝開いた しゅんかんに 端末の 記録が まだ 読めず、はじめの 記録で 始まった）。
+     そこで 開いて 少し あと・画面に もどった とき・あそびを 始める ときに 読みなおし、保存の 時刻が 新しい 記録なら そちらへ 切りかえる */
+  var refetch = 0;
+  function freshen() {
+    var s2 = null;
+    if (screen !== 'home') { return; }
+    try { s2 = CM.loadState(); } catch (e) { return; }
+    if (!s2 || !((s2.saved || 0) > (S.saved || 0) || (!S.saved && (s2.total || 0) > (S.total || 0)))) { return; }
+    S = s2; refetch++; renderHome();
+  }
   function watchCache() {
     var ac = global.applicationCache;
     if (!ac || !ac.addEventListener) { return; }
@@ -3951,7 +4004,7 @@ window.KV.MAP = {
     on('reset-1', function () { el('reset-2').style.display = 'inline-block'; });
     on('reset-2', function () {
       var keep = { name: S.name, perRound: S.perRound, sound: S.sound, voice: S.voice, zlOn: S.zlOn };
-      S = CM.freshState(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
+      S = CM.freshState(); S.saved = (new Date()).getTime(); S.name = keep.name; S.perRound = keep.perRound; S.sound = keep.sound; S.voice = keep.voice;
       if (keep.zlOn === true) { S.zlOn = true; }   /* ずかんの つながりの 設定は 子の きろくでは ない＝のこす */
       CM.saveState(S); renderGrown(); setText(el('grown-ver'), 'きろくを けしました');
     });
@@ -3968,6 +4021,10 @@ window.KV.MAP = {
     doc.addEventListener('click', function (ev) { CM.snd.unlock(); if (ev.target && ev.target.tagName === 'BUTTON') { CM.snd.play('tap'); } }, false);
     tidyUrl();
     watchCache();
+    global.setTimeout(freshen, 700); global.setTimeout(freshen, 2500); global.setTimeout(freshen, 6000);
+    doc.addEventListener('visibilitychange', function () { if (!doc.hidden) { freshen(); } }, false);
+    global.addEventListener('pageshow', function () { freshen(); }, false);
+    watchOff();
     renderHome();
     show('home');
     zlSync();   /* ずかんの つながり＝開いた とき 1回（つながない 端末では 何も しない） */

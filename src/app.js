@@ -1070,7 +1070,20 @@
     for (i = 0; i < GENRES.length; i++) { if (!s.g[GENRES[i].id]) { s.g[GENRES[i].id] = { level: 1, rounds: 0, q: 0, ok: 0 }; } }
     return s;
   }
-  function saveState(s) { try { if (global.localStorage) { global.localStorage.setItem(CM.STORE_KEY, JSON.stringify(s)); } } catch (e) { /* 保存できなくても あそべる */ } }
+  /* 保存（12/21）＝保存の 時刻（saved）を 付ける。端末に ある 記録の ほうが 新しい ときは 上書きしない
+     （開いた しゅんかんに 記録が 読めず はじめの 記録で 始まった ときに、本当の 記録を 消さない ため） */
+  function saveState(s) {
+    var old = null, raw;
+    try {
+      if (!global.localStorage) { return false; }
+      raw = global.localStorage.getItem(CM.STORE_KEY);
+      if (raw) { try { old = JSON.parse(raw); } catch (e0) { old = null; } }
+      if (old && old.schema === s.schema && ((old.saved || 0) > (s.saved || 0) || (!s.saved && (old.total || 0) > (s.total || 0)))) { CM.saveBlocked = (CM.saveBlocked || 0) + 1; return false; }
+      s.saved = (new Date()).getTime();
+      global.localStorage.setItem(CM.STORE_KEY, JSON.stringify(s));
+      return true;
+    } catch (e) { return false; /* 保存できなくても あそべる */ }
+  }
   CM.loadState = loadState; CM.saveState = saveState;
 
   /* 1まわりの あとの レベルの 上げ下げ（純粋な計算）＝5もん中 4もん 以上 はじめて正解なら 上へ・2もん 以下なら 下へ */
