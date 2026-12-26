@@ -40,7 +40,7 @@
     return keys;
   }
   function write(extra) {
-    var keys = keysOf(lines), need = ['K4', 'K26', 'K30'], miss = [], i, f = fail;
+    var keys = keysOf(lines), need = ['K4', 'K21', 'K23', 'K26', 'K30'], miss = [], i, f = fail;
     for (i = 0; i < need.length; i++) { if (keys.indexOf(need[i]) < 0) { miss.push(need[i]); } }
     if (miss.length) { f++; }
     out.textContent = ['PASS=' + pass + ' FAIL=' + f].concat(lines, miss.length ? ['FAIL Kの こうもくが たりない ' + miss.join(',')] : [], extra || [], ['KEYS=' + keys.join(',')], window.__loadErrors).join('\n');

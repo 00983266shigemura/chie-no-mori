@@ -34,39 +34,39 @@ document.getElementById('f').onload = function () {
     for (k in q.model) { if (q.model.hasOwnProperty(k)) { t.set[k] = q.model[k]; } }
     el('ten-check').click();
   }
-  /* mode 0＝1回で正解 1＝1回まちがえて 正解 2＝2回 まちがえる（答えが 出て、にた もんだいが はさまる） */
-  function answerOne(mode, gid) {
+  /* wrong＝わざと まちがえる。もう いちど（retry）の 問題は ヒントが 出た すがたも 測る */
+  function answerOne(wrong, gid) {
     var r = w.CM.ui.round(), q = r.qs[r.idx], ch, k, t, segs, wrongs = [];
     if (q.kind === 'tap') {
-      if (mode >= 1) {
+      if (q.retry && meas('hint' + gid)) { stop(); }
+      if (wrong) {
         t = w.CM.ui.ten(); segs = w.CM.setToSegs(q.model);
         t.set[w.CM.segKey(segs[0][0], segs[0][1])] = segs[0];   /* 1本だけ＝たりない */
         el('ten-check').click();
-        if (meas('hint' + gid)) { stop(); }
-        if (mode === 2) { el('ten-check').click(); return; }
+        return;
       }
       solveTen();
       return;
     }
     if (el('story-box').style.display !== 'none' && el('story-go').style.display !== 'none') { if (meas('story' + gid)) { stop(); } el('story-go').click(); }
-    ch = el('choices').getElementsByClassName('choice');
+    ch = w.CM.ui.choiceNodes();
+    if (q.retry && meas('hint' + gid)) { stop(); }
     for (k = 0; k < ch.length; k++) { if (k !== q.answerIndex) { wrongs.push(k); } }
-    if (mode >= 1) { ch[wrongs[0]].click(); if (meas('hint' + gid)) { stop(); } }
-    if (mode === 2) { ch[wrongs[1]].click(); return; }
-    ch[q.answerIndex].click();
+    ch[wrong ? wrongs[0] : q.answerIndex].click();
   }
   try {
-    w.CM.seed(7);
+    w.CM.seed(7); w.AGAIN.gate = false;   /* 連打よけの 待ちは 自己点検（K21）で 見る */
     if (!/timer=1/.test(location.hash)) { w.CM.ui.setTimer(false); }   /* 制限時間は 別の検査（timer_check）で見る＝ここでは 止める（撮影で ぼうを 見たいときだけ #timer=1） */
     if (meas('home')) { stop(); }
-    var gids = ['ten', 'kagami', 'kazoe', 'shiso', 'tonneru', 'onaji', 'kasane', 'kisetsu', 'kotoba', 'ohanashi', 'mix'], gi, q, r, expected = 0, planned0;
+    var gids = ['ten', 'kagami', 'kazoe', 'shiso', 'tonneru', 'onaji', 'kasane', 'kisetsu', 'kotoba', 'ohanashi', 'mix'], gi, q, r, expected = 0, planned0, nr, cq;
     for (gi = 0; gi < gids.length; gi++) {
       w.CM.ui.startRound(gids[gi]);
-      planned0 = w.CM.ui.round().planned;
-      /* 2回目の まちがいの あとは「にた もんだい」が 1つ はさまる＝けっかの 画面が 出るまで 回す（最大 20問） */
+      planned0 = w.CM.ui.round().planned; nr = 0;
+      /* 2問目と 4問目を まちがえる→ 1つめの もう いちど は 正解・2つめは また まちがい（こたえが 出る）。けっかの 画面が 出るまで 回す（最大 20問） */
       for (q = 0; q < 20 && el('scr-result').style.display === 'none'; q++) {
         if (meas('play' + gids[gi])) { stop(); }
-        answerOne(q === 1 ? 1 : (q === 3 ? 2 : 0), gids[gi]);
+        r = w.CM.ui.round(); cq = r.qs[r.idx]; if (cq.retry) { nr++; }
+        answerOne(cq.retry ? nr === 2 : (q === 1 || q === 3), gids[gi]);
         played++;
         if (el('next-btn').style.display === 'none') { errs.push(gids[gi] + ' ' + q + ' つぎへ が 出ない'); el('next-btn').style.display = 'inline-block'; }
         if (meas('ans' + gids[gi])) { stop(); }
@@ -74,13 +74,24 @@ document.getElementById('f').onload = function () {
       }
       r = w.CM.ui.round();
       expected += r.qs.length;
-      /* 4問目（添字3）で 2回まちがえる→ にた もんだいが はさまる。おはなしは おはなしごと（2〜5問）なので 数は 型で変わる */
-      if (r.qs[3].g === 'ohanashi') { if (r.qs.length < planned0 + 2) { errs.push(gids[gi] + ' おはなしの にた もんだいが はさまっていない ' + r.qs.length + ' vs ' + planned0); } }
-      else if (r.qs.length !== planned0 + 1) { errs.push(gids[gi] + ' にた もんだいの 数が ちがう ' + r.qs.length + ' vs ' + (planned0 + 1)); }
-      if (!r.qs[4].retest || r.qs[4].g !== r.qs[3].g || r.qs[4].level !== r.qs[3].level) { errs.push(gids[gi] + ' にた もんだいが 同じ型・同じレベルでない'); }
+      /* 2問 まちがえた→ もう いちど が 2つ（さいごの 問題の ときは あいだの 1問が 足される） */
+      for (q = 0, cq = 0; q < r.qs.length; q++) { if (r.qs[q].extra) { cq++; } }
+      if (nr !== 2 || r.qs.length !== planned0 + 2 + cq) { errs.push(gids[gi] + ' もう いちど の 数が ちがう ' + nr + '・' + r.qs.length + ' vs ' + planned0); }
+      if (r.ok !== planned0 - 1 || r.firstOk !== planned0 - 2) { errs.push(gids[gi] + ' せいかいの 数え方が ちがう ' + r.ok + '・' + r.firstOk + '／' + planned0); }
       if (meas('result' + gids[gi])) { stop(); }
       el('res-home').click();
     }
+    // ぜんぶ まちがえる まわり＝玉が いちばん 多い（予定×2＋1）ときも 1がめんに おさまる
+    w.CM.ui.startRound('kisetsu'); planned0 = w.CM.ui.round().planned;
+    for (q = 0; q < 30 && el('scr-result').style.display === 'none'; q++) {
+      if (meas('zenbu' + q)) { stop(); }
+      answerOne(true, 'kisetsu'); played++;
+      if (meas('zenbua' + q)) { stop(); }
+      el('next-btn').click();
+    }
+    r = w.CM.ui.round(); expected += r.qs.length;
+    if (q > planned0 * 2 + 1 || r.ok !== 0) { errs.push('ぜんぶ まちがえた まわりが おわらない ' + q); }
+    el('res-home').click();
     if (meas('homeafter')) { stop(); }
     el('zukan-btn').click();
     if (meas('zukan')) { stop(); }

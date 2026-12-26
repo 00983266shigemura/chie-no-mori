@@ -13,7 +13,7 @@ print "== 1/6 組み立て =="
 print "== 2/6 古い書き方だけか（src/zlink.js・src/app.js・src/ui.js・index.html）・zlink.js が 正本と 同じか =="
 /usr/bin/python3 "$ROOT/tools/check_es5.py" "$ROOT/src/kvoice.js" "$ROOT/src/kidui.js" "$ROOT/src/zlink.js" "$ROOT/src/app.js" "$ROOT/src/ui.js" "$ROOT/index.html" || touch "$FAILFILE"
 # 共通の 見た目（KIDUI）は 全アプリ 共通＝正本（vault の kid_app/ui_kit）と 同じか
-for KF in kidui.css kidui.js; do
+for KF in kidui.css kidui.js again.js; do
   KM=$(md5 -q "$ROOT/src/$KF" 2>/dev/null); KO=$(md5 -q "/Users/shigemurasatoshi/dev/AI_Operating_Vault/30_generated/governance/cc_harness/kid_app/ui_kit/$KF" 2>/dev/null)
   if [[ -n "$KM" && "$KM" == "$KO" ]]; then print "✓ $KF は 正本と 同じ（$KM）"; else print "✕ $KF が 正本と ちがう（$KM・$KO）"; touch "$FAILFILE"; fi
 done

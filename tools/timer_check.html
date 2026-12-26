@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ちえの もり ── 制限時間の 検査（CCが使う。tools/check_all.zsh から よぶ・無音の複製で）
-     (1) 問題を出すと ぼうが 出て、へっていく  (2) じかんぎれ 1回目＝ヒント＋ぼうが もどる  (3) 2回目＝こたえが 出て「つぎへ」と にた もんだい
+     (1) 問題を出すと ぼうが 出て、へっていく  (2) じかんぎれ 1回目＝止まって「つぎへ」・あとで もう いちど  (3) もう いちど の じかんぎれ＝こたえが 出て「つぎへ」
      (4) 正解すると ぼうが 止まる  (5) おはなしは「きいたよ」の あとに ぼうが はじまる  (6) 型ごとの 秒数が 過去問の表と 一致 -->
 <html lang="ja"><head><meta charset="utf-8"><title>timer check</title></head>
 <body style="margin:0">
@@ -13,7 +13,7 @@ document.getElementById('f').onload = function () {
   function el(id) { return d.getElementById(id); }
   function ok(c, label) { n++; if (!c) { fails.push(label); } }
   try {
-    w.CM.seed(5);
+    w.CM.seed(5); w.AGAIN.gate = false;
     /* (6) 秒数の表 */
     keys = ['ten', 'kagami', 'kazoe', 'shiso', 'tonneru', 'onaji', 'kasane', 'kisetsu', 'kotoba', 'ohanashi'];
     for (k = 0; k < keys.length; k++) { for (lv = 1; lv <= 3; lv++) { ok(w.CM.TIME_SEC[keys[k]][lv] >= 15 && w.CM.TIME_SEC[keys[k]][lv] <= 90, '秒数が 15〜90 ' + keys[k] + ' lv' + lv); } }
@@ -27,19 +27,22 @@ document.getElementById('f').onload = function () {
     /* (2) じかんぎれ 1回目（道具で 直接 起こす） */
     w.CM.ui.timeout();
     r = w.CM.ui.round();
-    ok(r.tries === 1 && r.hint === true && !r.done && el('msg').textContent.indexOf('じかんだよ') >= 0 && tm.left === tm.total, '1回目＝ヒント＋ぼうが もどる tries=' + r.tries + ' left=' + tm.left);
-    ok(el('next-btn').style.display === 'none', '1回目では つぎへ が 出ない');
-    /* (3) 2回目 */
-    w.CM.ui.timeout();
-    ok(r.done === true && el('next-btn').style.display !== 'none' && tm.timer === null, '2回目＝こたえが 出て 止まる');
-    ok(r.qs.length === r.planned + 1 && r.qs[1].retest === true, '2回目の あとに にた もんだいが はさまる');
-    ok(el('msg').textContent.indexOf('こたえは これ') >= 0, 'こたえの 文');
+    ok(r.tries === 1 && r.done === true && el('msg').textContent.indexOf('じかんだよ') >= 0 && el('msg').textContent.indexOf('こたえは') < 0 && tm.timer === null, '1回目＝止まって あとで もう いちど tries=' + r.tries);
+    ok(el('next-btn').style.display !== 'none', '1回目で つぎへ が 出る');
+    ok(r.qs.length === r.planned + 1 && r.qs[3].retry === true, 'もう いちど が 2問 はさんで 入る');
     /* (4) 正解で 止まる */
+    for (k = 0; k < 2; k++) {
+      el('next-btn').click();
+      q = r.qs[r.idx];
+      ok(tm.timer !== null, 'つぎの 問題で また 動く');
+      w.CM.ui.choiceNodes()[q.answerIndex].click();
+      ok(tm.timer === null && r.done === true, '正解で 止まる');
+    }
+    /* (3) もう いちど の じかんぎれ＝こたえ */
     el('next-btn').click();
-    q = r.qs[r.idx];
-    ok(tm.timer !== null, 'つぎの 問題で また 動く');
-    el('choices').getElementsByClassName('choice')[q.answerIndex].click();
-    ok(tm.timer === null && r.done === true, '正解で 止まる');
+    ok(r.qs[r.idx].retry === true && r.hint === true && tm.timer !== null, 'もう いちど＝ヒントつきで ぼうが 動く');
+    w.CM.ui.timeout();
+    ok(r.done === true && el('next-btn').style.display !== 'none' && tm.timer === null && el('msg').textContent.indexOf('じかんだよ。こたえは これ') === 0 && r.qs.length === r.planned + 1, 'もう いちど の じかんぎれ＝こたえが 出て 止まる');
     el('play-back').click();
     /* (5) おはなし＝きいたよ の あとで はじまる */
     w.CM.ui.state().g.ohanashi.level = 2;
@@ -51,7 +54,9 @@ document.getElementById('f').onload = function () {
     el('play-back').click();
     w.CM.ui.startRound('ten');
     w.CM.ui.timeout(); r = w.CM.ui.round();
-    ok(w.CM.ui.ten().ghost === true && r.tries === 1, 'てんせん 1回目＝うすい おてほん');
+    ok(w.CM.ui.ten().ghost === false && r.done === true && r.qs[3].retry === true, 'てんせん 1回目＝あとで もう いちど');
+    for (k = 0; k < 3; k++) { el('next-btn').click(); if (k < 2) { q = r.qs[r.idx]; t0 = w.CM.ui.ten(); for (lv in q.model) { t0.set[lv] = q.model[lv]; } el('ten-check').click(); } }
+    ok(w.CM.ui.ten().ghost === true && r.qs[r.idx].retry === true, 'てんせん もう いちど＝うすい おてほん');
     w.CM.ui.timeout();
     ok(r.done === true && w.CM.segSetSig(w.CM.ui.ten().set) === r.qs[0].modelSig, 'てんせん 2回目＝こたえが 出る');
     el('play-back').click();

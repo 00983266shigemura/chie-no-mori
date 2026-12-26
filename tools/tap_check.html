@@ -14,7 +14,7 @@ document.getElementById('f').onload = function () {
   function ok(c, label) { n++; if (!c) { fails.push(label); } }
   function tap(p) { var ev = d.createEvent('MouseEvents'); ev.initMouseEvent('mousedown', true, true, w, 0, 0, 0, rect.left + t.geom.pad + p[0] * t.geom.step, rect.top + t.geom.pad + p[1] * t.geom.step, false, false, false, false, 0, null); cv.dispatchEvent(ev); }
   try {
-    w.CM.seed(11);
+    w.CM.seed(11); w.AGAIN.gate = false;
     for (lv = 1; lv <= 3; lv++) {
       for (tries = 0; tries < 4; tries++) {
         w.CM.ui.state().g.ten.level = lv; w.CM.ui.state().lastGenre = '';   /* v15 から 同じ 型は つづけて えらべない＝ためしでは 毎回 ときはなす */
@@ -23,11 +23,17 @@ document.getElementById('f').onload = function () {
         ok(q.level === lv, 'レベル ' + lv);
         /* (1) つなげない 2点（たて・よこ・ななめ でない）＝線は ふえない */
         if (q.n >= 4) { tap([0, 0]); tap([2, 1]); ok(w.CM.segSetSig(t.set) === '', 'ななめでない 2点は 線にならない lv' + lv); el('ten-clear').click(); }
-        /* (2) わざと 1本だけ 引いて できた！＝1回目は うすい おてほん */
+        /* (2) わざと 1本だけ 引いて できた！＝その場では かきなおせない・あとで もう いちど（うすい おてほん つき） */
         segs = w.CM.setToSegs(q.model);
         tap(segs[0][0]); tap(segs[0][1]);
-        if (segs.length > 1) { el('ten-check').click(); ok(t.ghost === true && el('next-btn').style.display === 'none', '1回目の まちがいで おてほんが うすく出る lv' + lv); }
-        el('ten-clear').click();
+        if (segs.length > 1) {
+          el('ten-check').click(); i = w.CM.segSetSig(t.set); el('ten-clear').click(); tap(segs[1][0]); tap(segs[1][1]);
+          ok(r.done && w.CM.segSetSig(t.set) === i && t.ghost === false && el('next-btn').style.display !== 'none' && r.qs[3].retry, '1回目の まちがい＝かきなおせない・あとで もう いちど lv' + lv);
+          for (k = 0; k < 3; k++) { el('next-btn').click(); if (k < 2) { q = r.qs[r.idx]; t = w.CM.ui.ten(); for (i in q.model) { t.set[i] = q.model[i]; } el('ten-check').click(); } }
+          q = r.qs[r.idx]; t = w.CM.ui.ten(); rect = cv.getBoundingClientRect();
+          ok(q.retry && t.ghost === true, 'もう いちど＝おてほんが うすく出る lv' + lv);
+          segs = w.CM.setToSegs(q.model);
+        }
         /* (3) おてほんを なぞる＝各線分の 両端を タップ（はなしてから） */
         for (i = 0; i < segs.length; i++) { el('ten-lift').click(); tap(segs[i][0]); tap(segs[i][1]); }
         ok(w.CM.segSetSig(t.set) === q.modelSig, 'タップで おてほんと 同じ形 lv' + lv + ' (' + w.CM.segSetSig(t.set) + ' vs ' + q.modelSig + ')');
